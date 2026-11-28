@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+# real ERP exports contain customer data: never commit them
+*.xlsx
+*.xls
+*.csv
+!data/samples/*.xlsx
