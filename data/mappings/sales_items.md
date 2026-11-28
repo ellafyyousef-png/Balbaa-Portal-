@@ -56,6 +56,9 @@ Each new import should refresh `items.parts_per_pack` and flag any conflict.
 - Trailing codes in item names and "##" belong to the warehouse; branches ignore them.
 - No item master; parts per pack comes from the sales data as above.
 
+## Net sales (owner, 2026-11-29)
+Net sales = sum of net_amount (المجموع) over all lines, returns included as negative lines. Returns are the only deduction; discount is already inside each line's amount and is not subtracted again.
+
 ## Import rules (owner, 2026-11-29)
 - Exported every day. Each export covers from the start of the quarter up to that day (max ~3 months), so consecutive files overlap.
 - Usually all branches in one file, sometimes one branch per file.
