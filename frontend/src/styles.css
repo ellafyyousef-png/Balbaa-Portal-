@@ -64,3 +64,22 @@ form { display: flex; flex-direction: column; gap: 16px; }
 .chips { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .chips span { padding: 6px 14px; border-radius: 99px; background: #fff; font-size: 13px; color: var(--muted2); }
 @media (max-width: 720px) { .aside { display: none; } .main { padding: 24px 20px; } }
+
+/* Admin uploads */
+.main.admin { flex: 1; max-width: 860px; margin: 0 auto; gap: 20px; }
+.btn.sm { height: 44px; padding: 0 16px; font-size: 14px; }
+.btn.grow { flex: 1; }
+.upcard { padding: 22px; border-radius: 20px; background: #fff; display: flex; flex-direction: column; gap: 16px; }
+.upcard .seg { align-self: flex-start; }
+.upcard h2 { margin: 0; font-size: 20px; font-weight: 500; }
+.drop { min-height: 150px; padding: 20px; border: 2px dashed var(--line); border-radius: 18px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px; text-align: center; cursor: pointer; font-size: 15px; transition: border-color .2s, background .2s; }
+.drop:hover, .drop.over { border-color: var(--ink); background: var(--panel); }
+.drop b { font-weight: 500; word-break: break-all; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { padding: 14px 16px; border-radius: 14px; background: var(--panel); display: flex; flex-direction: column; gap: 4px; }
+.tile span { font-size: 12px; color: var(--muted); }
+.tile b { font-size: 22px; font-weight: 500; }
+.tile.bad b { color: var(--danger); }
+.list { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.errs summary { cursor: pointer; font-size: 14px; font-weight: 500; min-height: 32px; }

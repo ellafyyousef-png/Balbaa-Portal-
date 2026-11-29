@@ -14,7 +14,7 @@ export type Me = {
 };
 
 export class ApiError extends Error {
-  constructor(public status: number) {
+  constructor(public status: number, public detail?: string) {
     super(`HTTP ${status}`);
   }
 }
@@ -35,7 +35,7 @@ export function clearToken() {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set("Content-Type", "application/json");
+  if (!(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let res: Response;
@@ -44,7 +44,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new ApiError(0); // backend not reachable
   }
-  if (!res.ok) throw new ApiError(res.status);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(res.status, typeof body?.detail === "string" ? body.detail : undefined);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -57,4 +60,22 @@ export function login(employee_code: string, password: string) {
 
 export function me() {
   return request<Me>("/auth/me");
+}
+
+export type RowError = { row: number; reason: string };
+
+export type BranchesResult = { created: number; updated: number; rows_bad: number; errors: RowError[] };
+
+export type SalesResult =
+  | { status: "skipped_duplicate"; import_id: number }
+  | {
+      status: "imported"; import_id: number; rows_ok: number; rows_bad: number; errors: RowError[];
+      unknown_branches: { name: string; rows: number }[];
+      date_from: string | null; date_to: string | null; days_replaced: number;
+    };
+
+export function uploadSheet<K extends "sales" | "branches">(kind: K, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return request<K extends "sales" ? SalesResult : BranchesResult>(`/admin/uploads/${kind}`, { method: "POST", body });
 }
