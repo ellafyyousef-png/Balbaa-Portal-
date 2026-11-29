@@ -38,3 +38,12 @@ Response:
  "date_from": "2026-10-01", "date_to": "2026-10-04", "days_replaced": 4}
 ```
 `errors` shows at most 50 rows; `rows_bad` is the full count.
+
+## GET /admin/uploads/history?limit=20 (admin only)
+Sales files imported, newest first:
+`[{"id": 3, "file_name": "KPIS.xlsx", "imported_at": "...", "imported_by": "Admin", "date_from": "2026-10-01",
+"date_to": "2026-10-02", "rows_ok": 4, "rows_bad": 0, "unknown_branches": []}]`
+
+## GET /admin/uploads/days?end=2026-10-14&days=14 (admin only)
+How many branches have sales loaded on each day up to `end` (default today), oldest first:
+`{"total_branches": 15, "days": [{"date": "2026-10-01", "branches_loaded": 15}, ...]}`

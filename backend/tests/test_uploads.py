@@ -100,3 +100,19 @@ def test_branch_name_matching_ignores_small_differences(client, make_user, db):
     h = admin_headers(client, make_user)
     body = upload(client, h, "sales", xlsx([sale(branch="ابو  يوسف")], SALES_HEADER)).json()
     assert body["rows_ok"] == 1 and body["unknown_branches"] == []
+
+
+def test_history_and_days(client, make_user):
+    h = admin_headers(client, make_user)
+    upload(client, h, "sales", xlsx([sale(day="2026/10/01"), sale(day="2026/10/02", branch="B2")], SALES_HEADER), "day1.xlsx")
+    hist = client.get("/admin/uploads/history", headers=h).json()
+    assert hist[0]["file_name"] == "day1.xlsx" and hist[0]["imported_by"] == "User 9000" and hist[0]["rows_ok"] == 2
+    cal = client.get("/admin/uploads/days?end=2026-10-03&days=3", headers=h).json()
+    assert cal["total_branches"] == 4
+    assert [d["branches_loaded"] for d in cal["days"]] == [1, 1, 0]
+
+
+def test_history_admin_only(client, make_user):
+    make_user("100", Role.branch_manager, branch_id=1)
+    token = login(client, "100").json()["access_token"]
+    assert client.get("/admin/uploads/history", headers={"Authorization": f"Bearer {token}"}).status_code == 403

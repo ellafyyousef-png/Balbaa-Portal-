@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ApiError, BranchesResult, Me, SalesResult, uploadSheet } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, BranchesResult, DaysResult, ImportRow, Me, SalesResult, uploadDays, uploadHistory, uploadSheet } from "./api";
 import { Lang } from "./i18n";
 
 type Kind = "sales" | "branches";
@@ -19,6 +19,11 @@ const TX = {
     rowsN: (n: number) => n + " صف", badT: "صفوف فيها مشكلة", rowL: (n: number) => "صف " + n,
     eForbidden: "الشاشة دي للأدمن بس.", eBig: "الملف أكبر من 50 ميجا.", eOffline: "مش قادرين نوصل للسيرفر.",
     eFailed: "حصل خطأ. جرّب تاني.", eFile: "الملف ده مش مظبوط: ",
+    calT: "الأيام المرفوعة", calSub: (d: string) => "آخر 14 يوم لحد " + d, calSum: (a: number, b: number) => a + " من " + b + " يوم مرفوعين",
+    calMiss: "ناقص", calPart: (a: number, b: number) => a + " من " + b + " فرع", calFull: "كل الفروع",
+    calBack: "ملف متأخر ليوم فات بيترفع بنفس الطريقة، وبيملا اليوم ده بس.",
+    histT: "سجل الرفع", histCols: ["الملف", "الفترة", "الصفوف", "بواسطة", "الوقت"], histEmpty: "لسه مفيش ملفات اترفعت.",
+    badN: (n: number) => n + " فيها مشكلة", unknownN: (n: number) => n + " فرع مش معروف",
   },
   en: {
     title: "Daily uploads", hello: (n: string) => "Hi, " + n, signOut: "Sign out",
@@ -34,6 +39,11 @@ const TX = {
     rowsN: (n: number) => n + " rows", badT: "Rows with problems", rowL: (n: number) => "Row " + n,
     eForbidden: "This screen is for admins only.", eBig: "The file is larger than 50 MB.", eOffline: "Can’t reach the server.",
     eFailed: "Something went wrong. Try again.", eFile: "This file isn’t right: ",
+    calT: "Days loaded", calSub: (d: string) => "Last 14 days up to " + d, calSum: (a: number, b: number) => a + " of " + b + " days in",
+    calMiss: "Missing", calPart: (a: number, b: number) => a + " of " + b + " branches", calFull: "All branches",
+    calBack: "A late file for a past day goes in the same way. It fills that day only.",
+    histT: "Upload history", histCols: ["File", "Covers", "Rows", "By", "When"], histEmpty: "No files uploaded yet.",
+    badN: (n: number) => n + " with problems", unknownN: (n: number) => n + " unknown branches",
   },
 };
 
@@ -49,6 +59,21 @@ export default function AdminUploads({ lang, setLang, user, onSignOut }:
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [history, setHistory] = useState<ImportRow[] | null>(null);
+  const [cal, setCal] = useState<DaysResult | null>(null);
+
+  // The calendar ends at the newest day in the latest file, or today if nothing is loaded.
+  const refresh = useCallback(async () => {
+    try {
+      const h = await uploadHistory();
+      setHistory(h);
+      const end = h.map((r) => r.date_to).filter(Boolean).sort().pop() ?? undefined;
+      setCal(await uploadDays(end));
+    } catch {
+      /* the upload card still works; the lists stay hidden */
+    }
+  }, []);
+  useEffect(() => { refresh(); }, [refresh]);
 
   const pick = (f: File | undefined) => {
     if (!f) return;
@@ -62,6 +87,7 @@ export default function AdminUploads({ lang, setLang, user, onSignOut }:
     try {
       const data = await uploadSheet(kind, file);
       setResult({ kind, data } as Result);
+      refresh();
     } catch (e) {
       const s = e instanceof ApiError ? e.status : -1;
       setError(s === 403 ? t.eForbidden : s === 413 ? t.eBig : s === 0 ? t.eOffline
@@ -125,12 +151,14 @@ export default function AdminUploads({ lang, setLang, user, onSignOut }:
         </section>
 
         {result && <ResultView t={t} result={result} />}
+        {cal && <Calendar t={t} lang={lang} cal={cal} />}
+        {history && <History t={t} lang={lang} rows={history} />}
       </main>
     </div>
   );
 }
 
-function ResultView({ t, result }: { t: (typeof TX)["ar"]; result: Result }) {
+function ResultView({ t, result }: { t: Tx; result: Result }) {
   if (result.kind === "sales" && result.data.status === "skipped_duplicate") {
     return <div className="note warn rise" role="status"><b aria-hidden="true">!</b><span>{t.dupT}. {t.dupD}</span></div>;
   }
@@ -174,6 +202,71 @@ function ResultView({ t, result }: { t: (typeof TX)["ar"]; result: Result }) {
             {errors.map((e) => <li key={e.row}>{t.rowL(e.row)}: {e.reason}</li>)}
           </ul>
         </details>
+      )}
+    </section>
+  );
+}
+
+type Tx = (typeof TX)["ar"];
+const dayFmt = (lang: Lang, iso: string, opts: Intl.DateTimeFormatOptions) =>
+  new Date(iso + "T00:00:00").toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", opts);
+
+function Calendar({ t, lang, cal }: { t: Tx; lang: Lang; cal: DaysResult }) {
+  const loaded = cal.days.filter((d) => d.branches_loaded > 0).length;
+  const last = cal.days[cal.days.length - 1].date;
+  return (
+    <section className="upcard">
+      <div>
+        <h2>{t.calT}</h2>
+        <span className="small">{t.calSub(dayFmt(lang, last, { day: "numeric", month: "long" }))} · {t.calSum(loaded, cal.days.length)}</span>
+      </div>
+      <ol className="cal">
+        {cal.days.map((d) => {
+          const state = d.branches_loaded === 0 ? "miss" : d.branches_loaded < cal.total_branches ? "part" : "ok";
+          const label = state === "miss" ? t.calMiss : state === "part" ? t.calPart(d.branches_loaded, cal.total_branches) : t.calFull;
+          return (
+            <li key={d.date} className={state} title={label}>
+              <span>{dayFmt(lang, d.date, { weekday: "short" })}</span>
+              <b>{dayFmt(lang, d.date, { day: "numeric" })}</b>
+              <small>{state === "ok" ? "✓" : state === "miss" ? "—" : d.branches_loaded}</small>
+              <span className="sr">{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <span className="small">{t.calBack}</span>
+    </section>
+  );
+}
+
+function History({ t, lang, rows }: { t: Tx; lang: Lang; rows: ImportRow[] }) {
+  const range = (r: ImportRow) => r.date_from
+    ? dayFmt(lang, r.date_from, { day: "numeric", month: "short" }) + (r.date_to !== r.date_from ? " – " + dayFmt(lang, r.date_to!, { day: "numeric", month: "short" }) : "")
+    : "—";
+  return (
+    <section className="upcard">
+      <h2>{t.histT}</h2>
+      {rows.length === 0 ? <p className="sub">{t.histEmpty}</p> : (
+        <div className="tablebox">
+          <table>
+            <thead><tr>{t.histCols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="fname">{r.file_name}</td>
+                  <td>{range(r)}</td>
+                  <td>
+                    {r.rows_ok}
+                    {r.rows_bad > 0 && <span className="tag bad">{t.badN(r.rows_bad)}</span>}
+                    {r.unknown_branches.length > 0 && <span className="tag warn" title={r.unknown_branches.join("، ")}>{t.unknownN(r.unknown_branches.length)}</span>}
+                  </td>
+                  <td>{r.imported_by ?? "—"}</td>
+                  <td>{new Date(r.imported_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

@@ -1,10 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+import datetime as dt
+
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user
 from app.importers import SheetError, import_branches, import_sales
-from app.models import Role, User
+from app.models import Branch, Role, SalesImport, SalesLine, User
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
@@ -39,3 +42,49 @@ async def upload_sales(file: UploadFile, db: Session = Depends(get_db), admin: U
         return import_sales(db, await _read(file), file.filename or "upload.xlsx", admin.id)
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+@router.get("/history")
+def upload_history(
+    limit: int = Query(20, ge=1, le=200), db: Session = Depends(get_db), _: User = Depends(require_admin)
+) -> list[dict]:
+    """Sales files imported, newest first."""
+    rows = db.execute(
+        select(SalesImport, User.name)
+        .outerjoin(User, User.id == SalesImport.imported_by_id)
+        .order_by(SalesImport.id.desc())
+        .limit(limit)
+    ).all()
+    return [
+        {
+            "id": imp.id, "file_name": imp.file_name, "imported_at": imp.imported_at, "imported_by": by,
+            "date_from": imp.date_from, "date_to": imp.date_to, "rows_ok": imp.rows_ok, "rows_bad": imp.rows_bad,
+            "unknown_branches": imp.unknown_branches.split(", ") if imp.unknown_branches else [],
+        }
+        for imp, by in rows
+    ]
+
+
+@router.get("/days")
+def upload_days(
+    end: dt.date | None = None,
+    days: int = Query(14, ge=1, le=120),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+) -> dict:
+    """For each day up to `end` (default today): how many branches have sales loaded."""
+    end = end or dt.date.today()
+    start = end - dt.timedelta(days=days - 1)
+    counts = dict(db.execute(
+        select(SalesLine.sale_date, func.count(distinct(SalesLine.branch_id)))
+        .where(SalesLine.sale_date.between(start, end))
+        .group_by(SalesLine.sale_date)
+    ).all())
+    total = db.scalar(select(func.count(Branch.id))) or 0
+    return {
+        "total_branches": total,
+        "days": [
+            {"date": d, "branches_loaded": counts.get(d, 0)}
+            for d in (start + dt.timedelta(days=i) for i in range(days))
+        ],
+    }

@@ -79,3 +79,18 @@ export function uploadSheet<K extends "sales" | "branches">(kind: K, file: File)
   body.append("file", file);
   return request<K extends "sales" ? SalesResult : BranchesResult>(`/admin/uploads/${kind}`, { method: "POST", body });
 }
+
+export type ImportRow = {
+  id: number; file_name: string; imported_at: string; imported_by: string | null;
+  date_from: string | null; date_to: string | null; rows_ok: number; rows_bad: number; unknown_branches: string[];
+};
+
+export type DaysResult = { total_branches: number; days: { date: string; branches_loaded: number }[] };
+
+export function uploadHistory() {
+  return request<ImportRow[]>("/admin/uploads/history?limit=20");
+}
+
+export function uploadDays(end?: string) {
+  return request<DaysResult>(`/admin/uploads/days?days=14${end ? "&end=" + end : ""}`);
+}
