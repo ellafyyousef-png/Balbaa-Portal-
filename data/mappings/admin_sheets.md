@@ -31,3 +31,8 @@ Role values: مسؤول النظام=admin, المالك=owner, الإدارة �
 | كود الفرع | beauty_sellers.branch_code | must exist in the branches sheet |
 
 Shifts are not tracked (owner, 2026-11-30).
+
+## Beauty roles (owner, 2026-11-30)
+- مدير التجميل sees beauty (cosmetics) sales of all branches; النطاق empty.
+- سوبرفايزر تجميل works like an area manager: النطاق = an area name, sees only that area's beauty sales.
+- Sales sheets have no seller code: sellers are matched to beauty sellers by name.
