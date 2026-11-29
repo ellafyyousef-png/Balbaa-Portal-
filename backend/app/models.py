@@ -1,6 +1,9 @@
 import enum
 
-from sqlalchemy import Boolean, Enum, ForeignKey, String
+import datetime as dt
+from decimal import Decimal
+
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -40,6 +43,7 @@ class Area(Base):
 class Branch(Base):
     __tablename__ = "branches"
     id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str | None] = mapped_column(String(50), unique=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     area_id: Mapped[int] = mapped_column(ForeignKey("areas.id"))
     area: Mapped[Area] = relationship(back_populates="branches")
@@ -57,3 +61,43 @@ class User(Base):
     sector_id: Mapped[int | None] = mapped_column(ForeignKey("sectors.id"))
     area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))
     branch_id: Mapped[int | None] = mapped_column(ForeignKey("branches.id"))
+
+
+class SalesImport(Base):
+    """One uploaded sales file. file_hash stops the same file being imported twice."""
+    __tablename__ = "sales_imports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    file_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    imported_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    imported_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    date_from: Mapped[dt.date | None] = mapped_column(Date)
+    date_to: Mapped[dt.date | None] = mapped_column(Date)
+    rows_ok: Mapped[int] = mapped_column(Integer, default=0)
+    rows_bad: Mapped[int] = mapped_column(Integer, default=0)
+    unknown_branches: Mapped[str | None] = mapped_column(String(2000))
+
+
+class SalesLine(Base):
+    """One invoice line from the ERP sales export (16 columns, see data/mappings/sales_items.md)."""
+    __tablename__ = "sales_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"))
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
+    sale_date: Mapped[dt.date] = mapped_column(Date, index=True)
+    sold_at: Mapped[dt.datetime] = mapped_column(DateTime)
+    invoice_no: Mapped[str] = mapped_column(String(50))
+    item_code: Mapped[str] = mapped_column(String(50), index=True)
+    item_name: Mapped[str] = mapped_column(String(255))
+    packs: Mapped[int] = mapped_column(Integer)
+    parts: Mapped[int] = mapped_column(Integer)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    net_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    is_return: Mapped[bool] = mapped_column(Boolean)
+    sale_type: Mapped[str | None] = mapped_column(String(100))
+    department: Mapped[str | None] = mapped_column(String(150))
+    category: Mapped[str | None] = mapped_column(String(150))
+    stock_packs: Mapped[int | None] = mapped_column(Integer)
+    stock_parts: Mapped[int | None] = mapped_column(Integer)
+    seller_name: Mapped[str | None] = mapped_column(String(150))
