@@ -47,3 +47,8 @@ Sales files imported, newest first:
 ## GET /admin/uploads/days?end=2026-10-14&days=14 (admin only)
 How many branches have sales loaded on each day up to `end` (default today), oldest first:
 `{"total_branches": 15, "days": [{"date": "2026-10-01", "branches_loaded": 15}, ...]}`
+
+## Preview before importing: `?dry_run=true`
+Both upload endpoints accept `?dry_run=true`. The file is read and checked exactly like a real import, then
+nothing is saved. Sales preview returns `"status": "preview"` plus `days_already_loaded` (days that importing
+would replace), `branches`, `sellers` and `net_sales` (string, sum of المجموع incl. returns).

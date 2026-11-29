@@ -116,3 +116,18 @@ def test_history_admin_only(client, make_user):
     make_user("100", Role.branch_manager, branch_id=1)
     token = login(client, "100").json()["access_token"]
     assert client.get("/admin/uploads/history", headers={"Authorization": f"Bearer {token}"}).status_code == 403
+
+
+def test_dry_run_changes_nothing(client, make_user, db):
+    h = admin_headers(client, make_user)
+    content = xlsx([sale(), sale(ret=True, net=10)], SALES_HEADER)
+    res = client.post("/admin/uploads/sales?dry_run=true", headers=h, files={"file": ("f.xlsx", content)}).json()
+    assert res["status"] == "preview" and res["rows_ok"] == 2 and res["net_sales"] == "35"
+    assert (res["branches"], res["sellers"], res["days_already_loaded"]) == (1, 1, 0)
+    assert db.scalar(select(func.count(SalesLine.id))) == 0
+    # The real import still goes through afterwards, and a second preview sees the day as loaded.
+    assert upload(client, h, "sales", content).json()["status"] == "imported"
+    other = xlsx([sale(net=50)], SALES_HEADER)
+    res = client.post("/admin/uploads/sales?dry_run=true", headers=h, files={"file": ("g.xlsx", other)}).json()
+    assert res["days_already_loaded"] == 1
+    assert db.scalar(select(func.count(SalesLine.id))) == 2

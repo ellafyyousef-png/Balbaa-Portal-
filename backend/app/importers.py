@@ -35,7 +35,7 @@ def read_sheet(content: bytes, required: list[str]) -> pd.DataFrame:
 BRANCH_COLS = ["كود الفرع", "اسم الفرع", "المنطقة", "القطاع"]
 
 
-def import_branches(db: Session, content: bytes) -> dict:
+def import_branches(db: Session, content: bytes, dry_run: bool = False) -> dict:
     df = read_sheet(content, BRANCH_COLS)
     sectors = {s.name: s for s in db.scalars(select(Sector))}
     areas = {a.name: a for a in db.scalars(select(Area))}
@@ -80,8 +80,8 @@ def import_branches(db: Session, content: bytes) -> dict:
             updated += 1
         by_code[code] = by_name[name] = branch
 
-    db.commit()
-    return {"created": created, "updated": updated, "rows_bad": len(errors),
+    db.rollback() if dry_run else db.commit()
+    return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
             "errors": errors[:MAX_ERRORS_SHOWN]}
 
 
@@ -138,11 +138,11 @@ def _sold_at(raw: str) -> dt.datetime:
     raise ValueError
 
 
-def import_sales(db: Session, content: bytes, file_name: str, user_id: int | None) -> dict:
+def import_sales(db: Session, content: bytes, file_name: str, user_id: int | None, dry_run: bool = False) -> dict:
     file_hash = hashlib.sha256(content).hexdigest()
     old = db.scalar(select(SalesImport).where(SalesImport.file_hash == file_hash))
     if old is not None:
-        return {"status": "skipped_duplicate", "import_id": old.id}
+        return {"status": "skipped_duplicate", "import_id": old.id, "dry_run": dry_run}
 
     df = read_sheet(content, list(SALES_COLS))
     if DATETIME_COL in df.columns:
@@ -204,20 +204,29 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
     db.flush()
 
     # Replace by (branch, day): a newer file overwrites those days only.
-    for branch_id, day in {(ln["branch_id"], ln["sale_date"]) for ln in lines}:
-        db.execute(delete(SalesLine).where(SalesLine.branch_id == branch_id, SalesLine.sale_date == day))
+    pairs = {(ln["branch_id"], ln["sale_date"]) for ln in lines}
+    already = 0
+    for branch_id, day in pairs:
+        already += db.execute(
+            delete(SalesLine).where(SalesLine.branch_id == branch_id, SalesLine.sale_date == day)
+        ).rowcount > 0
     if lines:
         db.execute(insert(SalesLine), [{**ln, "import_id": imp.id} for ln in lines])
-    db.commit()
+    db.rollback() if dry_run else db.commit()
 
     return {
-        "status": "imported",
-        "import_id": imp.id,
+        "status": "preview" if dry_run else "imported",
+        "dry_run": dry_run,
+        "import_id": None if dry_run else imp.id,
         "rows_ok": len(lines),
         "rows_bad": len(errors),
         "errors": errors[:MAX_ERRORS_SHOWN],
         "unknown_branches": [{"name": n, "rows": c} for n, c in unknown.items()],
         "date_from": imp.date_from,
         "date_to": imp.date_to,
-        "days_replaced": len({(ln["branch_id"], ln["sale_date"]) for ln in lines}),
+        "days_replaced": len(pairs),
+        "days_already_loaded": already,
+        "branches": len({b for b, _ in pairs}),
+        "sellers": len({ln["seller_name"] for ln in lines if ln["seller_name"]}),
+        "net_sales": str(sum((ln["net_amount"] for ln in lines), Decimal(0))),
     }

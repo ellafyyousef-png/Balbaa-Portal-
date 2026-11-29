@@ -29,17 +29,17 @@ async def _read(file: UploadFile) -> bytes:
 
 
 @router.post("/branches")
-async def upload_branches(file: UploadFile, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+async def upload_branches(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
     try:
-        return import_branches(db, await _read(file))
+        return import_branches(db, await _read(file), dry_run)
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
 
 @router.post("/sales")
-async def upload_sales(file: UploadFile, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+async def upload_sales(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_sales(db, await _read(file), file.filename or "upload.xlsx", admin.id)
+        return import_sales(db, await _read(file), file.filename or "upload.xlsx", admin.id, dry_run)
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
