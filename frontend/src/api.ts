@@ -64,20 +64,26 @@ export function me() {
 
 export type RowError = { row: number; reason: string };
 
-export type BranchesResult = { created: number; updated: number; rows_bad: number; errors: RowError[] };
+export type BranchesResult = { dry_run?: boolean; created: number; updated: number; rows_bad: number; errors: RowError[] };
+
+type SalesCounts = {
+  rows_ok: number; rows_bad: number; errors: RowError[];
+  unknown_branches: { name: string; rows: number }[];
+  date_from: string | null; date_to: string | null; days_replaced: number;
+  days_already_loaded: number; branches: number; sellers: number; net_sales: string;
+};
 
 export type SalesResult =
-  | { status: "skipped_duplicate"; import_id: number }
-  | {
-      status: "imported"; import_id: number; rows_ok: number; rows_bad: number; errors: RowError[];
-      unknown_branches: { name: string; rows: number }[];
-      date_from: string | null; date_to: string | null; days_replaced: number;
-    };
+  | { status: "skipped_duplicate"; import_id: number; dry_run?: boolean }
+  | ({ status: "imported"; import_id: number } & SalesCounts)
+  | ({ status: "preview"; import_id: null } & SalesCounts);
 
-export function uploadSheet<K extends "sales" | "branches">(kind: K, file: File) {
+// dry_run=true reads and checks the file exactly like a real import, then saves nothing.
+export function uploadSheet<K extends "sales" | "branches">(kind: K, file: File, dryRun = false) {
   const body = new FormData();
   body.append("file", file);
-  return request<K extends "sales" ? SalesResult : BranchesResult>(`/admin/uploads/${kind}`, { method: "POST", body });
+  return request<K extends "sales" ? SalesResult : BranchesResult>(
+    `/admin/uploads/${kind}${dryRun ? "?dry_run=true" : ""}`, { method: "POST", body });
 }
 
 export type ImportRow = {

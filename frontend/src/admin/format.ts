@@ -1,0 +1,69 @@
+// Number and date formatting, matching the design: Latin digits, Arabic numbers wrapped in
+// directional isolates, Arabic month and weekday names from ar-EG.
+import { Lang } from "../i18n";
+
+export const iso = (lang: Lang, s: string) => (lang === "ar" ? "⁦" + s + "⁩" : s);
+export const fmtN = (lang: Lang, n: number) => iso(lang, Math.round(n).toLocaleString("en-US"));
+
+const loc = (lang: Lang) => (lang === "ar" ? "ar-EG" : "en-GB");
+const part = (lang: Lang, d: Date, o: Intl.DateTimeFormatOptions) =>
+  d.toLocaleDateString(loc(lang), { ...o, numberingSystem: "latn" } as Intl.DateTimeFormatOptions);
+
+export const day = (isoDate: string) => new Date(isoDate + "T00:00:00");
+export const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+export const weekdayShort = (lang: Lang, d: Date) => part(lang, d, { weekday: "short" });
+const monthShort = (lang: Lang, d: Date) => part(lang, d, { month: lang === "ar" ? "long" : "short" });
+const monthLong = (lang: Lang, d: Date) => part(lang, d, { month: "long" });
+
+// Header: 'Sunday, 22 November' / 'الأحد، 22 نوفمبر'
+export const headerDate = (lang: Lang, d: Date) =>
+  part(lang, d, { weekday: "long" }) + (lang === "ar" ? "، " : ", ") + iso(lang, String(d.getDate())) + " " + monthLong(lang, d);
+
+// Sidebar: 'Sat, 21 Nov' / 'السبت 21 نوفمبر'
+export const throughDate = (lang: Lang, d: Date) =>
+  lang === "ar"
+    ? part(lang, d, { weekday: "long" }) + " " + iso(lang, String(d.getDate())) + " " + monthLong(lang, d)
+    : weekdayShort(lang, d) + ", " + d.getDate() + " " + monthShort(lang, d);
+
+// '21 Nov' / '21 نوفمبر'
+export const dayMonth = (lang: Lang, d: Date) => iso(lang, String(d.getDate())) + " " + monthShort(lang, d);
+// '22 Nov 2026' / '22 نوفمبر 2026'
+export const dayMonthYear = (lang: Lang, d: Date) => dayMonth(lang, d) + " " + iso(lang, String(d.getFullYear()));
+
+export function range(lang: Lang, from: string | null, to: string | null, withYear: boolean): string {
+  if (!from) return "—";
+  const a = day(from), b = day(to ?? from);
+  const one = withYear ? dayMonthYear : dayMonth;
+  if (from === (to ?? from)) return one(lang, a);
+  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) {
+    return iso(lang, a.getDate() + "–" + b.getDate()) + " " + monthShort(lang, a) + (withYear ? " " + iso(lang, String(a.getFullYear())) : "");
+  }
+  return one(lang, a) + " – " + one(lang, b);
+}
+
+const hhmm = (lang: Lang, d: Date) => iso(lang, String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"));
+export const clock = hhmm;
+
+// History 'When': 'Today 08:40', 'Yesterday 08:55', 'Thu 09:02', '1 Nov 10:12'
+export function when(lang: Lang, at: string, words: { today: string; yesterday: string }): string {
+  // A time without a zone (SQLite) is UTC on the server.
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : at + "Z");
+  if (isNaN(d.getTime())) return "—";
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(new Date()) - start(d)) / 86400000);
+  const head = diff === 0 ? words.today : diff === 1 ? words.yesterday
+    : diff > 1 && diff < 7 ? part(lang, d, { weekday: lang === "ar" ? "long" : "short" }) : dayMonth(lang, d);
+  return head + " " + hhmm(lang, d);
+}
+
+// Net sales: '1.94M EGP' / '1.94M ج.م'
+export function money(lang: Lang, s: string, unit: string): string {
+  const n = Number(s);
+  if (!isFinite(n)) return "—";
+  const v = Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + "M" : Math.round(n).toLocaleString("en-US");
+  return iso(lang, v) + " " + unit;
+}

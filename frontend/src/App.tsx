@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, Me, clearToken, getToken, login, me, saveToken } from "./api";
-import AdminUploads from "./AdminUploads";
+import AdminPanel from "./admin/AdminPanel";
 import { Lang, T, Texts } from "./i18n";
 
 const EYE = "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z";
@@ -41,7 +41,7 @@ export default function App() {
   };
 
   if (user?.role === "admin") {
-    return <AdminUploads lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
+    return <AdminPanel lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
   }
 
   return (
