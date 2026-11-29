@@ -113,6 +113,7 @@ function LoginForm({ t, expired, onDone }: { t: Texts; expired: boolean; onDone:
       const s = err instanceof ApiError ? err.status : -1;
       setError(s === 401 ? t.wrong : s === 403 ? t.inactive : s === 0 ? t.offline : t.failed);
       setPw("");
+      setTried(false); // don't flag the cleared password field as empty
       clearToken();
     } finally {
       setBusy(false);
