@@ -53,13 +53,14 @@ def true_effect(action: str, line: str, gap: str, size: str) -> float:
     return e
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> tuple[list, list]:
+    """Runs the simulation; returns the measured observations and the decision log (used by demo_seed.py)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--report", type=Path)
     ap.add_argument("--invoices", type=Path)
     ap.add_argument("--invoice-days", type=int, default=14)
     ap.add_argument("--seed", type=int, default=7)
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     rng = np.random.default_rng(a.seed)
     random.seed(a.seed)
 
@@ -198,6 +199,7 @@ def main() -> None:
 
     if a.invoices:
         write_invoices(a.invoices, rng, sales, dates, a.invoice_days, must_price, target_daily)
+    return obs, log
 
 
 def write_invoices(path: Path, rng, sales, dates, n_days: int, must_price: float, target_daily: dict) -> None:
