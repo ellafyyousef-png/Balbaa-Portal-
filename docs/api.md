@@ -24,6 +24,14 @@ Creates or updates sectors, areas and branches. A branch is matched by code firs
 Response: `{"created": 3, "updated": 1, "rows_bad": 0, "errors": [{"row": 5, "reason": "..."}]}`.
 422 when the file can't be read or a column is missing. 403 for non-admins.
 
+## POST /admin/uploads/users (admin only)
+Multipart form, field `file` = users .xlsx (كود الموظف, الاسم, الدور, النطاق, كلمة المرور).
+Creates or updates users by employee code. The plain password is bcrypt-hashed and never stored; an empty
+password keeps an existing user's password (required for a new user, at least 4 characters).
+النطاق names a sector (مدير قطاع), an area (مدير منطقة, سوبرفايزر تجميل) or a branch name/code (مدير فرع);
+empty for roles that see every branch (incl. مدير التجميل). Users missing from the sheet are left unchanged.
+An admin can't remove their own admin role. Response like branches: `{"created", "updated", "rows_bad", "errors"}`.
+
 ## POST /admin/uploads/sales (admin only)
 Multipart form, field `file` = ERP sales items .xlsx. Reads 16 columns only (`data/mappings/sales_items.md`).
 - Same file again (same SHA-256) → `{"status": "skipped_duplicate", "import_id": 1}`, nothing changes.

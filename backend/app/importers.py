@@ -8,8 +8,9 @@ import pandas as pd
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
-from app.models import Area, Branch, SalesImport, SalesLine, Sector
+from app.models import GLOBAL_ROLES, Area, Branch, Role, SalesImport, SalesLine, Sector, User
 from app.normalize import clean_text, name_key
+from app.security import hash_password
 
 MAX_ERRORS_SHOWN = 50
 
@@ -79,6 +80,94 @@ def import_branches(db: Session, content: bytes, dry_run: bool = False) -> dict:
             branch.code, branch.name, branch.area = code, name, area
             updated += 1
         by_code[code] = by_name[name] = branch
+
+    db.rollback() if dry_run else db.commit()
+    return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
+            "errors": errors[:MAX_ERRORS_SHOWN]}
+
+
+# ---------- Users sheet ----------
+
+USER_COLS = ["كود الموظف", "الاسم", "الدور", "النطاق", "كلمة المرور"]
+ROLE_NAMES = {
+    "مسؤول النظام": Role.admin, "المالك": Role.owner, "الإدارة العليا": Role.top_management,
+    "مدير قطاع": Role.sector_manager, "مدير منطقة": Role.area_manager, "مدير فرع": Role.branch_manager,
+    "مدير التجميل": Role.cosmetics_manager, "سوبرفايزر تجميل": Role.supervisor, "مشرف التجميل": Role.supervisor,
+}
+ROLE_KEYS = {name_key(k): v for k, v in ROLE_NAMES.items()} | {r.value: r for r in Role}
+# Which level the النطاق cell names, per role. Roles not listed see every branch: النطاق stays empty.
+SCOPE_LEVEL = {
+    Role.sector_manager: "sector", Role.area_manager: "area", Role.supervisor: "area",
+    Role.branch_manager: "branch",
+}
+MIN_PASSWORD = 4
+
+
+def import_users(db: Session, content: bytes, uploader_id: int | None, dry_run: bool = False) -> dict:
+    """Create or update users by employee code. A plain password is hashed here and never stored.
+    An empty password keeps an existing user's password. Users missing from the sheet are left as they are."""
+    df = read_sheet(content, USER_COLS)
+    sectors = {name_key(x.name): x.id for x in db.scalars(select(Sector))}
+    areas = {name_key(x.name): x.id for x in db.scalars(select(Area))}
+    branches = {name_key(x.name): x.id for x in db.scalars(select(Branch))}
+    branches |= {name_key(x.code): x.id for x in db.scalars(select(Branch)) if x.code}
+    lookup = {"sector": sectors, "area": areas, "branch": branches}
+    users = {u.employee_code: u for u in db.scalars(select(User))}
+    created = updated = 0
+    errors, seen = [], set()
+
+    for i, rec in enumerate(df.to_dict("records"), start=2):
+        code, name, role_raw, scope_raw = (clean_text(rec[c]) for c in USER_COLS[:4])
+        password = rec["كلمة المرور"]
+        password = None if password is None or str(password).lower() == "nan" else str(password).strip() or None
+
+        def bad(reason: str) -> None:
+            errors.append({"row": i, "reason": reason})
+
+        if not code or not name or not role_raw:
+            bad("Empty required cell"); continue
+        if code.endswith(".0"):  # Excel turned the code into a number
+            code = code[:-2]
+        if not code.isdigit():
+            bad(f"Employee code {code} must be digits only"); continue
+        if code in seen:
+            bad(f"Employee code {code} repeated"); continue
+        seen.add(code)
+        role = ROLE_KEYS.get(name_key(role_raw))
+        if role is None:
+            bad(f"Unknown role {role_raw}"); continue
+
+        scope = {"sector_id": None, "area_id": None, "branch_id": None}
+        level = SCOPE_LEVEL.get(role)
+        if level:
+            if not scope_raw:
+                bad(f"Scope is required for {role_raw}"); continue
+            found = lookup[level].get(name_key(scope_raw))
+            if found is None:
+                bad(f"Unknown {level} {scope_raw}"); continue
+            scope[f"{level}_id"] = found
+
+        user = users.get(code)
+        if user is not None and user.id == uploader_id and role != Role.admin:
+            bad("You can't remove your own admin role"); continue
+        if password is not None and len(password) < MIN_PASSWORD:
+            bad(f"Password shorter than {MIN_PASSWORD} characters"); continue
+        if user is None and password is None:
+            bad("Password is required for a new user"); continue
+
+        # dry run: skip bcrypt (slow) since nothing is saved.
+        new_hash = None if password is None else ("x" if dry_run else hash_password(password))
+        if user is None:
+            db.add(User(employee_code=code, name=name, role=role, password_hash=new_hash, is_active=True, **scope))
+            created += 1
+            continue
+        before = (user.name, user.role, user.sector_id, user.area_id, user.branch_id, user.is_active)
+        user.name, user.role, user.is_active = name, role, True
+        user.sector_id, user.area_id, user.branch_id = scope["sector_id"], scope["area_id"], scope["branch_id"]
+        if new_hash is not None:
+            user.password_hash = new_hash
+        if new_hash is not None or before != (user.name, user.role, user.sector_id, user.area_id, user.branch_id, True):
+            updated += 1
 
     db.rollback() if dry_run else db.commit()
     return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),

@@ -5,12 +5,13 @@ import type { UploadData } from "./AdminPanel";
 import { day, fmtN, iso, money, range, todayIso, weekdayShort, when } from "./format";
 import { AdminText, Kind, adminText } from "./text";
 
-type Wired = "sales" | "branches";
+type Master = "branches" | "users";
+type Wired = "sales" | Master;
 const KINDS: Kind[] = ["sales", "branches", "targets", "users", "sellers"];
-const WIRED: Kind[] = ["sales", "branches"];
+const WIRED: Kind[] = ["sales", "branches", "users"];
 const STEP_MS = 550; // design: one reading step every 550 ms
 
-type Result = { kind: "sales"; data: SalesResult } | { kind: "branches"; data: BranchesResult };
+type Result = { kind: "sales"; data: SalesResult } | { kind: Master; data: BranchesResult };
 type Up =
   | { stage: "idle" }
   | { stage: "reading"; file: File; kind: Wired; step: number }
@@ -228,13 +229,14 @@ function Preview({ t, lang, file, result, importing, onImport, onCancel }: {
         : { cls: "ok", mark: "✓", text: oneDay ? t.okNew : t.okNewN });
     }
     bad = { n: r.rows_bad, errors: r.errors };
-  } else if (result.kind === "branches") {
+  } else if (result.kind !== "sales") {
     const r = result.data;
     // No "Rows" tile: the API doesn't report unchanged rows, so a total can't be shown honestly.
     stats = [
       [t.pv.added, fmtN(lang, r.created)],
       [t.pv.changed, fmtN(lang, r.updated)],
     ];
+    if (result.kind === "users") notes.push({ cls: "ok", mark: "✓", text: t.usersNote });
     bad = { n: r.rows_bad, errors: r.errors };
   }
 

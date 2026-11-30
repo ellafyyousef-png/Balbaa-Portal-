@@ -79,7 +79,7 @@ export type SalesResult =
   | ({ status: "preview"; import_id: null } & SalesCounts);
 
 // dry_run=true reads and checks the file exactly like a real import, then saves nothing.
-export function uploadSheet<K extends "sales" | "branches">(kind: K, file: File, dryRun = false) {
+export function uploadSheet<K extends "sales" | "branches" | "users">(kind: K, file: File, dryRun = false) {
   const body = new FormData();
   body.append("file", file);
   return request<K extends "sales" ? SalesResult : BranchesResult>(

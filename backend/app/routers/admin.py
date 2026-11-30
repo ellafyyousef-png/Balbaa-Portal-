@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.importers import SheetError, import_branches, import_sales
+from app.importers import SheetError, import_branches, import_sales, import_users
 from app.models import Branch, Role, SalesImport, SalesLine, User
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -32,6 +32,14 @@ async def _read(file: UploadFile) -> bytes:
 async def upload_branches(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
     try:
         return import_branches(db, await _read(file), dry_run)
+    except SheetError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+@router.post("/users")
+async def upload_users(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+    try:
+        return import_users(db, await _read(file), admin.id, dry_run)
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 

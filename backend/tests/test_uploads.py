@@ -131,3 +131,42 @@ def test_dry_run_changes_nothing(client, make_user, db):
     res = client.post("/admin/uploads/sales?dry_run=true", headers=h, files={"file": ("g.xlsx", other)}).json()
     assert res["days_already_loaded"] == 1
     assert db.scalar(select(func.count(SalesLine.id))) == 2
+
+
+USER_COLS = ["كود الموظف", "الاسم", "الدور", "النطاق", "كلمة المرور"]
+
+
+def test_users_upload_creates_updates_and_hashes(client, make_user, db):
+    from app.models import User
+    h = admin_headers(client, make_user)
+    rows = [
+        ["101", "Area boss", "مدير منطقة", "A1", "pass101"],
+        ["102", "Branch boss", "مدير فرع", "B3", "pass102"],
+        ["103", "Owner", "المالك", "", "pass103"],
+        ["104", "No scope", "مدير قطاع", "", "pass104"],      # scope required
+        ["105", "Bad role", "طباخ", "", "pass105"],           # unknown role
+        ["106", "Ghost area", "مدير منطقة", "Nowhere", "x1234"],  # unknown area
+        ["107", "Short", "المالك", "", "12"],                 # password too short
+        ["108", "No pass", "المالك", "", None],               # new user needs a password
+        ["9000", "Me", "مدير فرع", "B1", None],               # can't drop own admin role
+    ]
+    preview = upload(client, h, "users?dry_run=true", xlsx(rows, USER_COLS)).json()
+    assert db.scalar(select(func.count()).select_from(User)) == 1
+    res = upload(client, h, "users", xlsx(rows, USER_COLS)).json()
+    assert (preview["created"], preview["rows_bad"]) == (res["created"], res["rows_bad"]) == (3, 6)
+    assert [e["row"] for e in res["errors"]] == [5, 6, 7, 8, 9, 10]
+
+    u = db.scalar(select(User).where(User.employee_code == "101"))
+    assert (u.role, u.area_id, u.branch_id) == (Role.area_manager, 1, None)
+    assert u.password_hash != "pass101"
+    assert login(client, "101", "pass101").status_code == 200
+    assert login(client, "102", "pass102").status_code == 200
+
+    # Empty password keeps the old one; scope and name change.
+    res = upload(client, h, "users", xlsx([["101", "Renamed", "مدير قطاع", "S2", None]], USER_COLS)).json()
+    assert (res["created"], res["updated"], res["rows_bad"]) == (0, 1, 0)
+    db.refresh(u)
+    assert (u.name, u.sector_id, u.area_id) == ("Renamed", 2, None)
+    assert login(client, "101", "pass101").status_code == 200
+    me = client.get("/auth/me", headers={"Authorization": "Bearer " + login(client, "101", "pass101").json()["access_token"]}).json()
+    assert me["allowed_branch_ids"] == [4]
