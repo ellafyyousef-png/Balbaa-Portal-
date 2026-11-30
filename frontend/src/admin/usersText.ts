@@ -1,0 +1,56 @@
+// Users tab copy, from the owner's design (AdminPanel.dc.html). Password length follows the backend (min_password).
+const en = {
+  usersL: "ACCOUNTS", usersTitle: (n: number, m: number) => `${n} of ${m} users`, searchL: "Search", userPh: "Name or code",
+  colUser: "User", colRole: "Role", colScope: "Can see", colStatus: "Status", active: "Active", colAction: "Actions",
+  noUsers: "No users match.", allBranches: "All branches", ok: "OK", noScope: "—", areaOf: (a: string) => `${a} area`,
+  issues: {
+    scope_missing: ["No scope set", "Use Edit to choose what this user can see."],
+    scope_unknown: ["Scope not found", "What they can see isn’t in the branch list any more. Use Edit."],
+    no_password: ["No password", "Use Password to set one."],
+  } as Record<string, [string, string]>,
+  pwNote: "Write the password as plain text in the users sheet. The portal encrypts it on upload and never keeps the password itself.",
+  addUser: "Add user", roleAll: "All roles", editW: "Edit", pwW: "Password", delW: "Delete", disabledW: "Disabled",
+  newUserT: "New user", editUserT: (n: string) => `Edit ${n}`, fCode: "Employee code", fName: "Full name", fRole: "Role", fScope: "Can see",
+  fPw: "Password", fPw2: "Repeat password", fActive: "The account can sign in",
+  pwHintNew: (n: number) => `You set the password and tell the user. At least ${n} characters.`,
+  pwHintEdit: "Leave the password empty to keep the current one.", pwPhEdit: "Unchanged", choose: "Choose…", save: "Save", addW: "Add",
+  cancel: "Cancel", close: "Close",
+  eCodeNum: "Enter a numeric code.", eCodeDup: "This code is already used.", eName: "Enter the name.", eScope: "Choose what this user can see.",
+  ePw: (n: number) => `Use at least ${n} characters, and type the same password twice.`,
+  pwT: (n: string) => `Set password · ${n}`, pwD: "The new password works right away. Tell the user by phone, not by chat.",
+  generate: "Generate", show: "Show", hide: "Hide",
+  pwSaved: (n: string) => `Password set for ${n}`, userSaved: (n: string) => `${n} saved`, userAdded: (n: string) => `${n} added`,
+  delT: "Delete this account?", delD: (n: string) => `${n} won’t be able to sign in any more. Their sales history stays in the reports.`,
+  delBtn: "Delete account", userDeleted: (n: string) => `${n} deleted`, delL: (n: string) => `Delete ${n}`,
+  toggled: (n: string, on: boolean) => n + (on ? " can sign in again" : " can no longer sign in"),
+  loading: "Loading accounts…", failed: "Couldn’t load the accounts.", retry: "Try again", saveFailed: "Couldn’t save. Try again.",
+};
+
+const ar: typeof en = {
+  usersL: "الحسابات", usersTitle: (n, m) => `${n} من ${m} مستخدم`, searchL: "بحث", userPh: "الاسم أو الكود",
+  colUser: "المستخدم", colRole: "الدور", colScope: "يرى", colStatus: "الحالة", active: "مفعّل", colAction: "إجراءات",
+  noUsers: "لا يوجد مستخدمون مطابقون.", allBranches: "كل الفروع", ok: "سليم", noScope: "—", areaOf: (a) => `منطقة ${a}`,
+  issues: {
+    scope_missing: ["النطاق غير محدد", "اضغط تعديل واختر ما يراه."],
+    scope_unknown: ["النطاق غير موجود", "ما يراه لم يعد في قائمة الفروع. اضغط تعديل."],
+    no_password: ["بلا كلمة مرور", "اضغط كلمة المرور لتعيينها."],
+  },
+  pwNote: "اكتب كلمة المرور عادي في شيت المستخدمين. البوابة تشفّرها عند الرفع ولا تحفظ كلمة المرور نفسها.",
+  addUser: "إضافة مستخدم", roleAll: "كل الأدوار", editW: "تعديل", pwW: "كلمة المرور", delW: "حذف", disabledW: "موقوف",
+  newUserT: "مستخدم جديد", editUserT: (n) => `تعديل ${n}`, fCode: "كود الموظف", fName: "الاسم بالكامل", fRole: "الدور", fScope: "يرى",
+  fPw: "كلمة المرور", fPw2: "أعد كتابتها", fActive: "الحساب يستطيع الدخول",
+  pwHintNew: (n) => `أنت تضع كلمة المرور وتبلغ بها المستخدم. ${n} أحرف على الأقل.`,
+  pwHintEdit: "اترك كلمة المرور فارغة للإبقاء على الحالية.", pwPhEdit: "بدون تغيير", choose: "اختر…", save: "حفظ", addW: "إضافة",
+  cancel: "إلغاء", close: "إغلاق",
+  eCodeNum: "اكتب كوداً رقمياً.", eCodeDup: "هذا الكود مستخدم.", eName: "اكتب الاسم.", eScope: "اختر ما يراه هذا المستخدم.",
+  ePw: (n) => `${n} أحرف على الأقل، واكتب كلمة المرور نفسها مرتين.`,
+  pwT: (n) => `كلمة مرور · ${n}`, pwD: "كلمة المرور الجديدة تعمل فوراً. أبلغ بها المستخدم تليفونياً، وليس عبر الشات.",
+  generate: "توليد", show: "إظهار", hide: "إخفاء",
+  pwSaved: (n) => `تم تعيين كلمة مرور لـ ${n}`, userSaved: (n) => `تم حفظ ${n}`, userAdded: (n) => `تمت إضافة ${n}`,
+  delT: "حذف هذا الحساب؟", delD: (n) => `${n} لن يستطيع الدخول بعد الآن. سجل مبيعاته يبقى في التقارير.`,
+  delBtn: "حذف الحساب", userDeleted: (n) => `تم حذف ${n}`, delL: (n) => `حذف ${n}`,
+  toggled: (n, on) => n + (on ? " يستطيع الدخول مرة أخرى" : " لم يعد يستطيع الدخول"),
+  loading: "جارٍ تحميل الحسابات…", failed: "تعذّر تحميل الحسابات.", retry: "حاول مرة أخرى", saveFailed: "تعذّر الحفظ. حاول مرة أخرى.",
+};
+
+export const usersText = (lang: "ar" | "en") => (lang === "ar" ? ar : en);

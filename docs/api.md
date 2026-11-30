@@ -83,3 +83,13 @@ sale invoices), `items` (sale lines; returns left out of both), and `lines.<line
 `last_same_days`. The screen works out share of branch, AVT (total / invoices), NOI/T (items / invoices) and growth.
 Line rules (owner, 2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (counted in pieces);
 cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
+
+## Admin › Users tab: `/admin/accounts` (admin only)
+- `GET /admin/accounts` → `users` (`code`, `name`, `role`, `active`, `scope` = `{level, id, name}` or null, `issue` =
+  `no_password` | `scope_missing` | `scope_unknown` (scope at a level the role doesn't use) | null), `scopes`
+  (`sector` / `area` / `branch` lists of `{id, name}`), `scope_level` (role → level it needs) and `min_password`.
+- `POST /admin/accounts` `{code, name, role, scope_id, password, active}` → 201 user. 409 if the code is used.
+- `PATCH /admin/accounts/{code}` `{name, role, scope_id, active, password?}`; an empty password keeps the old one.
+- `PUT /admin/accounts/{code}/password` `{password}`.
+- `DELETE /admin/accounts/{code}` → 204. Upload history keeps the file with no uploader.
+An admin can't remove their own admin role, switch themselves off or delete themselves (422).

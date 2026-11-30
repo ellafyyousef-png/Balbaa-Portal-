@@ -4,6 +4,7 @@ import { Lang } from "../i18n";
 import { clock, day, headerDate, throughDate, todayIso } from "./format";
 import { adminText } from "./text";
 import UploadsTab from "./UploadsTab";
+import UsersTab from "./UsersTab";
 import "./admin.css";
 
 // Sidebar icons, from the design's ICONS array (Overview, Branches, Beauty, Stock, Reports, Admin panel, Settings).
@@ -142,6 +143,8 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
 
           {tab === "uploads" ? (
             <UploadsTab lang={lang} data={data} todayIn={todayIn} onChanged={refresh} toast={showToast} />
+          ) : tab === "users" ? (
+            <UsersTab lang={lang} user={user} toast={showToast} />
           ) : (
             <section className="card soon" role="tabpanel">
               <span className="soon-ic" aria-hidden="true">

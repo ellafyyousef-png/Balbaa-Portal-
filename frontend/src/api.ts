@@ -48,6 +48,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const body = await res.json().catch(() => null);
     throw new ApiError(res.status, typeof body?.detail === "string" ? body.detail : undefined);
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
@@ -125,3 +126,25 @@ export type OverviewSeller = {
 export function salesOverview(period: "month" | "quarter") {
   return request<Overview>(`/sales/overview?period=${period}`);
 }
+
+// ---------- Admin › Users tab (docs/api.md: /admin/accounts)
+export type ScopeLevel = "sector" | "area" | "branch";
+export type UserIssue = "no_password" | "scope_missing" | "scope_unknown";
+export type Account = {
+  code: string; name: string; role: string; active: boolean;
+  scope: { level: ScopeLevel; id: number; name: string } | null; issue: UserIssue | null;
+};
+export type AccountsResult = {
+  users: Account[]; scopes: Record<ScopeLevel, { id: number; name: string }[]>;
+  scope_level: Record<string, ScopeLevel>; min_password: number;
+};
+export type AccountIn = { name: string; role: string; scope_id: number | null; active: boolean; password?: string };
+
+export const listAccounts = () => request<AccountsResult>("/admin/accounts");
+export const addAccount = (code: string, body: AccountIn) =>
+  request<Account>("/admin/accounts", { method: "POST", body: JSON.stringify({ code, ...body }) });
+export const editAccount = (code: string, body: AccountIn) =>
+  request<Account>(`/admin/accounts/${code}`, { method: "PATCH", body: JSON.stringify(body) });
+export const setAccountPassword = (code: string, password: string) =>
+  request<Account>(`/admin/accounts/${code}/password`, { method: "PUT", body: JSON.stringify({ password }) });
+export const deleteAccount = (code: string) => request<void>(`/admin/accounts/${code}`, { method: "DELETE" });
