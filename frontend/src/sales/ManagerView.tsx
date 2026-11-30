@@ -49,6 +49,14 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const [sSort, setSSort] = useState<SSort>("sales");
   const [sQ, setSQ] = useState("");
   const [sAllOn, setSAllOn] = useState(false);
+  // priorities: ticks and added tasks are kept in this browser for the user and the day (no server storage yet)
+  const prioKey = `balbaa_prio_${user.id}_${new Date().toISOString().slice(0, 10)}`;
+  const [prio, setPrio] = useState<{ done: Record<string, boolean>; mine: string[] }>(() => {
+    try { return JSON.parse(localStorage.getItem(prioKey) ?? "") ?? { done: {}, mine: [] }; } catch { return { done: {}, mine: [] }; }
+  });
+  const savePrio = (v: typeof prio) => { setPrio(v); try { localStorage.setItem(prioKey, JSON.stringify(v)); } catch { /* storage off */ } };
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState("");
   const openList = () => { setDrawer(true); setPicked(null); };
   const openBranch = (id: number) => { setDrawer(true); setPicked(id); };
   const closeAll = () => { setDrawer(false); setPicked(null); };
@@ -299,6 +307,48 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     </div>
   );
 
+  // today's priorities, worked out from the numbers as in the design, plus the user's own
+  type Task = { id: string; title: string; sub: string; tag: string; kind: number };
+  const auto: Task[] = isBranch
+    ? allM.filter((x) => x.m.hasTarget && x.m.pace < 100).map((x) => ({ id: "push-" + x.ln, title: t.taskPush(t.lines[x.ln]), sub: t.taskPushSub(fmt(x.m.perDay), t.units[UNIT[x.ln]]), tag: t.tagToday, kind: 0 }))
+      .concat([{ id: "team", title: t.taskTeam, sub: t.taskTeamSub, tag: t.tagToday, kind: 0 }])
+    : byPace.slice(0, 2).filter((x) => x.m.pace < 100).map((x) => ({ id: "call-" + x.b.id, title: t.taskCall(x.b.name), sub: t.taskCallSub(fmt(x.m.perDay), unit, t.perWords[q ? 1 : 0]), tag: t.tagToday, kind: 0 }));
+  if (!isBranch && weakest && weakest.m.pace < 100) auto.push({ id: "line-" + weakest.ln, title: t.taskLine(t.lines[weakest.ln]), sub: t.taskLineSub(pct(weakest.m.pace)), tag: t.tagToday, kind: 0 });
+  if (GLOBAL.includes(user.role) && rows.some((b) => b.lines!.total.target === null)) auto.push({ id: "review", title: t.taskReview, sub: t.taskReviewSub, tag: t.tagLater, kind: 1 });
+  const tasks = auto.concat(prio.mine.map((m, i) => ({ id: "mine-" + i, title: m, sub: t.tagMine, tag: t.tagMine, kind: 2 })));
+  const doneN = tasks.filter((k) => prio.done[k.id]).length;
+  const tagStyles = [{ background: "#FDECEA", color: "#B42318" }, { background: "#EFEAFB", color: "#5B3FA6" }, { background: "#ECEBF1", color: "#55555F" }];
+  const saveTask = () => { const v = draft.trim(); if (!v) return; savePrio({ ...prio, mine: prio.mine.concat([v]) }); setDraft(""); setAdding(false); showToast(t.taskAdded); };
+  const prioCard = (
+    <section className="card sv-card sv-prio">
+      <div className="sv-between sv-prio-h">
+        <span className="sv-t17">{t.prioT}<small>{t.prioCount(iso(lang, String(doneN)), iso(lang, String(tasks.length)))}</small></span>
+        <button type="button" className="sv-add" onClick={() => setAdding(true)}><span aria-hidden="true">+</span>{t.addTask}</button>
+      </div>
+      {adding && (
+        <div className="sv-new">
+          <label className="sv-field" style={{ flex: "1 1 260px" }}>{t.newTask}
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.taskPh} autoFocus onKeyDown={(e) => { if (e.key === "Enter") saveTask(); }} />
+          </label>
+          <button type="button" className="sv-save" onClick={saveTask}>{t.save}</button>
+          <button type="button" className="sv-cancel" onClick={() => { setAdding(false); setDraft(""); }}>{t.cancel}</button>
+        </div>
+      )}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {tasks.map((k) => {
+          const done = !!prio.done[k.id];
+          return (
+            <label key={k.id} className="sv-task">
+              <input type="checkbox" checked={done} onChange={() => savePrio({ ...prio, done: { ...prio.done, [k.id]: !done } })} />
+              <span className="tx"><span className={done ? "dn" : ""}>{k.title}</span><small>{k.sub}</small></span>
+              <span className="tg" style={tagStyles[k.kind]}>{k.tag}</span>
+            </label>
+          );
+        })}
+      </div>
+    </section>
+  );
+
   // seller ranking, within the chosen scope (design: sellers card)
   const inScope = new Map(rows.map((b) => [b.id, b]));
   const sAll = (data.sellers ?? []).filter((x) => inScope.has(x.branch_id)).map((x) => {
@@ -454,8 +504,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
       </div>
     </div>
 
-    {!isBranch && byPace.length > 0 && (
-      <div className="row">
+    <div className="row">
+      {!isBranch && byPace.length > 0 && (<>
         <section className="card sv-card sv-attn">
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="sv-eyebrow">{t.attnL}</span>
@@ -470,9 +520,11 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
               </button>
             ))}
           </div>
+          <button type="button" className="sv-more" style={{ display: "inline-flex", alignItems: "center", gap: 8 }} onClick={openList}>{t.viewAll}<span aria-hidden="true">{arrow}</span></button>
         </section>
-      </div>
-    )}
+      </>)}
+      {prioCard}
+    </div>
 
     {sAll.length > 0 && (
       <section className="card sv-card sv-sellers" aria-label={isBranch ? t.sTeam : t.sTitle(scopeName ?? "")}>

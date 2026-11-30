@@ -148,3 +148,21 @@ button.sv-worst:hover { background: #F6F5F9; }
 .sv-table .sh > span { width: 56px; height: 6px; border-radius: 99px; background: #ECEBF1; display: inline-block; }
 .sv-table .sh > span > span { display: block; height: 6px; border-radius: 99px; background: #B64B43; }
 .sv-more { align-self: flex-start; min-height: 40px; padding: 0 16px; border: 1px solid #E6E5EC; border-radius: 12px; background: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer; }
+
+/* Today's priorities (OwnerView.dc.html: priorities section) */
+.sv-prio { flex: 1.7 1 480px; min-width: 0; padding: 22px 24px; gap: 10px; }
+.sv-prio-h { align-items: center; padding-bottom: 12px; border-bottom: 1px solid #F0EFF4; }
+.sv-prio-h small { font-size: 13px; font-weight: 400; color: #6E6E7A; margin-inline-start: 10px; }
+.sv-add { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: #16161A; color: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer; }
+.sv-add span { font-size: 18px; line-height: 1; }
+.sv-new { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; }
+.sv-new .sv-field input { background: #FFFFFF; }
+.sv-save { align-self: flex-end; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #B64B43; color: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer; }
+.sv-cancel { align-self: flex-end; min-height: 44px; padding: 0 14px; border: 1px solid #E6E5EC; border-radius: 12px; background: #FFFFFF; font-size: 13px; cursor: pointer; }
+.sv-task { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 6px 4px; border-bottom: 1px solid #F4F3F7; cursor: pointer; }
+.sv-task input { width: 20px; height: 20px; accent-color: #2F7D43; flex: none; margin: 0; }
+.sv-task .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sv-task .tx > span { font-size: 14px; color: #16161A; font-weight: 500; }
+.sv-task .tx > span.dn { color: #8A8A96; text-decoration: line-through; font-weight: 400; }
+.sv-task small { font-size: 12px; color: #6E6E7A; }
+.sv-task .tg { padding: 2px 10px; border-radius: 99px; font-size: 11px; }
