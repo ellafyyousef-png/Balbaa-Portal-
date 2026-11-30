@@ -115,6 +115,11 @@ export type Overview = {
   month?: { days: number; elapsed: number };
   branches: OverviewBranch[];
   daily?: ({ date: string } & Record<LineKey, number>)[];
+  sellers?: OverviewSeller[];
+};
+export type OverviewSeller = {
+  branch_id: number; name: string; invoices: number; items: number;
+  lines: Record<LineKey, { sales: number; month_sales: number; last_same_days: number }>;
 };
 
 export function salesOverview(period: "month" | "quarter") {

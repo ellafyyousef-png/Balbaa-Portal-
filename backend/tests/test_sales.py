@@ -38,6 +38,12 @@ def test_overview_scopes_targets_and_growth(client, make_user, db):
     assert b2["lines"]["must"]["sales"] == 1.0 and b1["lines"]["must"]["sales"] == 0.0
     assert [d["total"] for d in res["daily"]] == [100.0, 60.0]
 
+    sellers = {(x["branch_id"], x["name"]): x for x in res["sellers"]}
+    s1 = sellers[(1, "بائع 1")]
+    assert s1["invoices"] == 2 and s1["items"] == 2  # the return (invoice 7) is not an invoice or item
+    assert s1["lines"]["total"] == {"sales": 130.0, "month_sales": 130.0, "last_same_days": 40.0}
+    assert {k[0] for k in sellers} == {1, 2}  # B3 is another area
+
     q = client.get("/sales/overview?period=quarter", headers=headers(client, "200")).json()
     t = {b["name"]: b["lines"]["total"] for b in q["branches"]}
     assert t["B1"]["sales"] == 1170.0 and t["B1"]["target"] == 9000.0

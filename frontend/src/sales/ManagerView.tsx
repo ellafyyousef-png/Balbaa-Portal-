@@ -20,6 +20,7 @@ const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
 const UNIT: Record<LineKey, "egp" | "pcs"> = { total: "egp", pushing: "egp", must: "pcs", cosmetics: "egp" };
 type Period = "month" | "quarter";
 type Sort = "pace" | "sales" | "left";
+type SSort = "sales" | "growth" | "avt" | "noi";
 const GLOBAL = ["admin", "top_management", "owner"];
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
@@ -45,6 +46,9 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("pace");
   const [below, setBelow] = useState(false);
+  const [sSort, setSSort] = useState<SSort>("sales");
+  const [sQ, setSQ] = useState("");
+  const [sAllOn, setSAllOn] = useState(false);
   const openList = () => { setDrawer(true); setPicked(null); };
   const openBranch = (id: number) => { setDrawer(true); setPicked(id); };
   const closeAll = () => { setDrawer(false); setPicked(null); };
@@ -295,6 +299,19 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     </div>
   );
 
+  // seller ranking, within the chosen scope (design: sellers card)
+  const inScope = new Map(rows.map((b) => [b.id, b]));
+  const sAll = (data.sellers ?? []).filter((x) => inScope.has(x.branch_id)).map((x) => {
+    const b = inScope.get(x.branch_id)!, f = x.lines[line], tot = x.lines.total.sales, bs = b.lines![line].sales;
+    return { x, b, sales: f.sales, share: bs > 0 ? f.sales / bs * 100 : 0, inv: x.invoices, avt: x.invoices ? tot / x.invoices : 0,
+      noi: x.invoices ? x.items / x.invoices : 0, g: f.last_same_days ? (f.month_sales / f.last_same_days - 1) * 100 : null };
+  });
+  const sq = sQ.trim().toLowerCase();
+  const sList = sAll.filter((r) => !sq || r.x.name.toLowerCase().includes(sq) || r.b.name.toLowerCase().includes(sq))
+    .sort((a, b) => sSort === "growth" ? (b.g ?? -1e9) - (a.g ?? -1e9) : b[sSort] - a[sSort]);
+  const sRows = sAllOn ? sList : sList.slice(0, 10);
+  const medal = [{ background: "#FFF1D6", color: "#8A5300" }, { background: "#ECEBF1", color: "#3D3D46" }, { background: "#F7E7E5", color: "#8E3A33" }];
+
   const seg = (on: boolean) => "seg-btn" + (on ? " on" : "");
 
   return shell(<>
@@ -455,6 +472,50 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
           </div>
         </section>
       </div>
+    )}
+
+    {sAll.length > 0 && (
+      <section className="card sv-card sv-sellers" aria-label={isBranch ? t.sTeam : t.sTitle(scopeName ?? "")}>
+        <div className="sv-between" style={{ alignItems: "flex-end" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span className="sv-eyebrow" style={{ fontSize: 11 }}>{t.sellersL}</span>
+            <span className="sv-t17">{isBranch ? t.sTeam : t.sTitle(scopeName ?? "")}</span>
+            <span className="sv-muted" style={{ fontSize: 12 }}>{t.sSub(iso(lang, String(sAll.length)), T[lang].branches(rows.length))}</span>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
+            <div role="group" aria-label={t.sRankBy} className="sv-light">
+              {(["sales", "growth", "avt", "noi"] as SSort[]).map((k, i) => (
+                <button key={k} type="button" className={seg(sSort === k)} aria-pressed={sSort === k} onClick={() => setSSort(k)}>{t.sSorts[i]}</button>
+              ))}
+            </div>
+            <label className="sv-field" style={{ fontSize: 12 }}>{t.sSearch}
+              <input value={sQ} onChange={(e) => setSQ(e.target.value)} placeholder={t.sSearchPh} className="s" />
+            </label>
+          </div>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table className="sv-table">
+            <thead><tr>{t.sCols.map((c, i) => <th key={i} style={{ textAlign: i < 2 ? "start" : "end" }}>{c}</th>)}</tr></thead>
+            <tbody>
+              {sRows.map((r, i) => (
+                <tr key={r.x.branch_id + "|" + r.x.name}>
+                  <td><span className="rk" style={medal[i] ?? { color: "#6E6E7A" }}>{iso(lang, String(i + 1))}</span></td>
+                  <td><span className="who"><span className="ini" aria-hidden="true">{r.x.name.charAt(0)}</span>
+                    <span className="nm"><b>{r.x.name}</b><span>{isBranch ? r.b.name : r.b.name + " · " + t.areaOf(r.b.area)}</span></span></span></td>
+                  <td className="e" style={{ fontWeight: 500, whiteSpace: "nowrap" }}>{fmt(r.sales) + " " + unit}</td>
+                  <td className="e"><span className="sh"><span><span style={{ width: Math.min(100, r.share) + "%" }} /></span>{pct(r.share)}</span></td>
+                  <td className="e">{fmt(r.inv)}</td>
+                  <td className="e">{fmt(r.avt)}</td>
+                  <td className="e">{iso(lang, r.noi.toFixed(1))}</td>
+                  <td className="e"><span className="sv-pill s" style={r.g === null ? pill(null) : r.g >= 0 ? { background: "#E6F4EA", color: "#2F7D43" } : { background: "#FDECEA", color: "#B42318" }}>{r.g === null ? "—" : sgn(r.g)}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {sList.length === 0 && <p className="sv-muted" style={{ margin: "18px 10px", fontSize: 14 }}>{t.sNone}</p>}
+        </div>
+        {sList.length > 10 && <button type="button" className="sv-more" onClick={() => setSAllOn(!sAllOn)}>{sAllOn ? t.sTopTxt : t.sAllTxt(iso(lang, String(sList.length)))}</button>}
+      </section>
     )}
   </>, drawerEl);
 }
