@@ -7,6 +7,7 @@ import { day, headerDate, iso, throughDate } from "../admin/format";
 import { salesText } from "./text";
 import "../admin/admin.css";
 import "./sales.css";
+import { LoadingBody } from "../system/System";
 
 const ICONS = [
   "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z",
@@ -149,8 +150,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     </div>
   );
 
-  if (failed) return shell(<section className="card sv-card" role="alert"><p className="sv-muted">{t.failed}</p><button type="button" className="b-out" style={{ alignSelf: "flex-start" }} onClick={load}>{t.retry}</button></section>);
-  if (!data) return shell(<section className="card sv-card"><p className="sv-muted">{t.loading}</p></section>);
+  if (failed) return shell(<LoadingBody lang={lang} failed onRetry={load} />);
+  if (!data) return shell(<LoadingBody lang={lang} />);
   if (!data.through || !data.period || !data.month) return shell(<section className="card sv-card"><p className="sv-muted">{t.noData}</p></section>);
 
   const P = data.period, MO = data.month, q = P.kind === "quarter";
