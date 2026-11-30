@@ -1,6 +1,7 @@
 """Read admin Excel uploads. Mappings: data/mappings/admin_sheets.md and sales_items.md."""
 import datetime as dt
 import hashlib
+import re
 import io
 from decimal import Decimal, InvalidOperation
 
@@ -8,7 +9,7 @@ import pandas as pd
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
-from app.models import GLOBAL_ROLES, Area, Branch, Role, SalesImport, SalesLine, Sector, User
+from app.models import GLOBAL_ROLES, Area, Branch, Role, SalesImport, SalesLine, Sector, Target, User
 from app.normalize import clean_text, name_key
 from app.security import hash_password
 
@@ -172,6 +173,85 @@ def import_users(db: Session, content: bytes, uploader_id: int | None, dry_run: 
     db.rollback() if dry_run else db.commit()
     return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
             "errors": errors[:MAX_ERRORS_SHOWN]}
+
+
+# ---------- Targets sheet ----------
+
+TARGET_KEY_COLS = ["كود الفرع", "الفترة"]
+TARGET_LINES = {"إجمالي المبيعات": "total", "Pushing list": "pushing", "Cosmo must sale": "must", "الكوزمتكس": "cosmetics"}
+_QUARTER_WORDS = {"الاول": 1, "الأول": 1, "الثاني": 2, "الثالث": 3, "الرابع": 4}
+
+
+def parse_period(raw) -> str | None:
+    """'2026-11', '11/2026', '2026-11-01 00:00:00' -> '2026-11'; 'Q4 2026', '2026-Q4', 'الربع الرابع 2026' -> '2026-Q4'."""
+    s = clean_text(raw)
+    if not s:
+        return None
+    year = re.search(r"(20\d\d)", s)
+    if not year:
+        return None
+    y = year.group(1)
+    q = re.search(r"[Qq]\s*([1-4])", s)
+    if q is None and "الربع" in s:
+        n = next((v for k, v in _QUARTER_WORDS.items() if k in s), None)
+        q = n and str(n)
+    elif q is not None:
+        q = q.group(1)
+    if q:
+        return f"{y}-Q{q}"
+    rest = s.replace(y, " ", 1)
+    m = re.match(r"^\D*(\d{1,2})\b", rest)
+    if m and 1 <= int(m.group(1)) <= 12:
+        return f"{y}-{int(m.group(1)):02d}"
+    return None
+
+
+def import_targets(db: Session, content: bytes, dry_run: bool = False) -> dict:
+    """Replace targets by (branch, period): each row sets that branch's lines for that period.
+    An empty line cell means no target for that line."""
+    df = read_sheet(content, TARGET_KEY_COLS)
+    line_cols = [c for c in TARGET_LINES if c in df.columns]
+    if not line_cols:
+        raise SheetError("Missing columns: " + ", ".join(TARGET_LINES))
+    by_code = {b.code: b.id for b in db.scalars(select(Branch)) if b.code}
+    rows, errors, seen = [], [], set()
+
+    for i, rec in enumerate(df.to_dict("records"), start=2):
+        code = clean_text(rec["كود الفرع"])
+        if code and code.endswith(".0"):
+            code = code[:-2]
+        period = parse_period(rec["الفترة"])
+        if not code or not clean_text(rec["الفترة"]):
+            errors.append({"row": i, "reason": "Empty required cell"}); continue
+        if code not in by_code:
+            errors.append({"row": i, "reason": f"Unknown branch code {code}"}); continue
+        if period is None:
+            errors.append({"row": i, "reason": f"Bad period {clean_text(rec['الفترة'])}"}); continue
+        if (code, period) in seen:
+            errors.append({"row": i, "reason": f"Branch {code} repeated for {period}"}); continue
+        try:
+            values = {TARGET_LINES[c]: _dec(rec[c]) for c in line_cols if clean_text(rec[c])}
+        except InvalidOperation:
+            errors.append({"row": i, "reason": "Bad value"}); continue
+        if any(v < 0 for v in values.values()):
+            errors.append({"row": i, "reason": "Negative target"}); continue
+        seen.add((code, period))
+        rows.append((by_code[code], period, values))
+
+    for branch_id, period, values in rows:
+        db.execute(delete(Target).where(Target.branch_id == branch_id, Target.period == period))
+        if values:
+            db.execute(insert(Target), [
+                {"branch_id": branch_id, "period": period, "line": ln, "value": v} for ln, v in values.items()
+            ])
+
+    periods = sorted({p for _, p, _ in rows})
+    covered = {(b, p) for b, p, v in rows if "total" in v}
+    all_branches = list(by_code.values())
+    missing = len({b for b in all_branches for p in periods if (b, p) not in covered})
+    db.rollback() if dry_run else db.commit()
+    return {"dry_run": dry_run, "rows_ok": len(rows), "rows_bad": len(errors), "errors": errors[:MAX_ERRORS_SHOWN],
+            "periods": periods, "branches": len({b for b, _, _ in rows}), "missing": missing}
 
 
 # ---------- Sales sheet (16 columns) ----------

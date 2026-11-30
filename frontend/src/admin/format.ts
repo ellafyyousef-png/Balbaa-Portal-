@@ -67,3 +67,27 @@ export function money(lang: Lang, s: string, unit: string): string {
   const v = Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(2) + "M" : Math.round(n).toLocaleString("en-US");
   return iso(lang, v) + " " + unit;
 }
+
+// Target period: '2026-11' -> 'Nov 2026' / 'نوفمبر 2026'; '2026-Q4' -> 'Q4 2026' / 'الربع الرابع 2026'
+const QUARTERS_AR = ["الأول", "الثاني", "الثالث", "الرابع"];
+export function periodName(lang: Lang, p: string): string {
+  const [y, rest] = p.split("-");
+  if (rest.startsWith("Q")) {
+    const q = Number(rest.slice(1));
+    return lang === "ar" ? "الربع " + QUARTERS_AR[q - 1] + " " + iso(lang, y) : "Q" + q + " " + y;
+  }
+  return monthShort(lang, new Date(Number(y), Number(rest) - 1, 1)) + " " + iso(lang, y);
+}
+
+// Preview 'Covers': 'Oct–Dec 2026 · Q4' / 'أكتوبر–ديسمبر 2026 · الربع الرابع'
+export function periodsLabel(lang: Lang, periods: string[]): string {
+  const months = periods.filter((p) => !p.includes("Q")).map((p) => new Date(Number(p.slice(0, 4)), Number(p.slice(5)) - 1, 1));
+  const quarters = periods.filter((p) => p.includes("Q")).map((p) => periodName(lang, p).replace(/\s*\u2066?\d{4}\u2069?$/, ""));
+  const parts: string[] = [];
+  if (months.length) {
+    const a = months[0], b = months[months.length - 1];
+    parts.push((months.length > 1 ? monthShort(lang, a) + "–" + monthShort(lang, b) : monthShort(lang, a)) + " " + iso(lang, String(b.getFullYear())));
+  }
+  if (quarters.length) parts.push(quarters.join(lang === "ar" ? "، " : ", "));
+  return parts.join(" · ") || "—";
+}

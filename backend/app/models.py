@@ -3,7 +3,7 @@ import enum
 import datetime as dt
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, func
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -101,3 +101,15 @@ class SalesLine(Base):
     stock_packs: Mapped[int | None] = mapped_column(Integer)
     stock_parts: Mapped[int | None] = mapped_column(Integer)
     seller_name: Mapped[str | None] = mapped_column(String(150))
+
+
+class Target(Base):
+    """One target figure: branch × period × line. period is 'YYYY-MM' (month) or 'YYYY-Qn' (quarter).
+    A missing quarter is the sum of its months (worked out when read, not stored)."""
+    __tablename__ = "targets"
+    __table_args__ = (UniqueConstraint("branch_id", "period", "line"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
+    period: Mapped[str] = mapped_column(String(7), index=True)
+    line: Mapped[str] = mapped_column(String(20))  # total | pushing | must | cosmetics
+    value: Mapped[Decimal] = mapped_column(Numeric(14, 2))

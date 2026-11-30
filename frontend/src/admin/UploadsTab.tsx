@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, BranchesResult, DaysResult, ImportRow, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
+import { ApiError, BranchesResult, TargetsResult, DaysResult, ImportRow, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
-import { day, fmtN, iso, money, range, todayIso, weekdayShort, when } from "./format";
+import { day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
 import { AdminText, Kind, adminText } from "./text";
 
 type Master = "branches" | "users";
-type Wired = "sales" | Master;
+type Wired = "sales" | "targets" | Master;
 const KINDS: Kind[] = ["sales", "branches", "targets", "users", "sellers"];
-const WIRED: Kind[] = ["sales", "branches", "users"];
+const WIRED: Kind[] = ["sales", "branches", "targets", "users"];
 const STEP_MS = 550; // design: one reading step every 550 ms
 
-type Result = { kind: "sales"; data: SalesResult } | { kind: Master; data: BranchesResult };
+type Result = { kind: "sales"; data: SalesResult } | { kind: "targets"; data: TargetsResult } | { kind: Master; data: BranchesResult };
 type Up =
   | { stage: "idle" }
   | { stage: "reading"; file: File; kind: Wired; step: number }
@@ -228,6 +228,16 @@ function Preview({ t, lang, file, result, importing, onImport, onCancel }: {
         ? { cls: "warn", mark: "!", text: oneDay ? t.warnReplace : t.warnReplaceN }
         : { cls: "ok", mark: "✓", text: oneDay ? t.okNew : t.okNewN });
     }
+    bad = { n: r.rows_bad, errors: r.errors };
+  } else if (result.kind === "targets") {
+    const r = result.data;
+    stats = [
+      [t.pv.covers, periodsLabel(lang, r.periods)],
+      [t.pv.rows, fmtN(lang, r.rows_ok)],
+      [t.pv.branches, fmtN(lang, r.branches)],
+      [t.pv.missing, fmtN(lang, r.missing)],
+    ];
+    if (r.rows_ok > 0) notes.push({ cls: "ok", mark: "✓", text: t.okTargets });
     bad = { n: r.rows_bad, errors: r.errors };
   } else if (result.kind !== "sales") {
     const r = result.data;

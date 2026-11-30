@@ -32,6 +32,13 @@ password keeps an existing user's password (required for a new user, at least 4 
 empty for roles that see every branch (incl. مدير التجميل). Users missing from the sheet are left unchanged.
 An admin can't remove their own admin role. Response like branches: `{"created", "updated", "rows_bad", "errors"}`.
 
+## POST /admin/uploads/targets (admin only)
+Multipart form, field `file` = targets .xlsx (columns in `data/mappings/admin_sheets.md`): one row per branch code
+and period (`2026-11` or `Q4 2026`), lines إجمالي المبيعات / Pushing list / Cosmo must sale / الكوزمتكس.
+Each (branch, period) in the file replaces what was stored for it; an empty cell = no target for that line.
+Response: `{"rows_ok": 58, "rows_bad": 0, "errors": [], "periods": ["2026-10", "2026-Q4"], "branches": 15,
+"missing": 2}` (`missing` = branches with no total target for at least one of the file's periods).
+
 ## POST /admin/uploads/sales (admin only)
 Multipart form, field `file` = ERP sales items .xlsx. Reads 16 columns only (`data/mappings/sales_items.md`).
 - Same file again (same SHA-256) → `{"status": "skipped_duplicate", "import_id": 1}`, nothing changes.

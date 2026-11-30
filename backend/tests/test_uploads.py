@@ -170,3 +170,41 @@ def test_users_upload_creates_updates_and_hashes(client, make_user, db):
     assert login(client, "101", "pass101").status_code == 200
     me = client.get("/auth/me", headers={"Authorization": "Bearer " + login(client, "101", "pass101").json()["access_token"]}).json()
     assert me["allowed_branch_ids"] == [4]
+
+
+TARGET_COLS = ["كود الفرع", "الفترة", "إجمالي المبيعات", "Pushing list", "Cosmo must sale", "الكوزمتكس"]
+
+
+def test_parse_period():
+    from app.importers import parse_period
+    assert parse_period("2026-11") == parse_period("11/2026") == parse_period("2026-11-01 00:00:00") == "2026-11"
+    assert parse_period("Q4 2026") == parse_period("2026-Q4") == parse_period("الربع الرابع 2026") == "2026-Q4"
+    assert parse_period("نوفمبر") is None and parse_period("2026-13") is None
+
+
+def test_targets_upload_replaces_by_branch_and_period(client, make_user, db):
+    from app.models import Target
+    for b in db.scalars(select(Branch)):
+        b.code = str(100 + b.id)
+    db.commit()
+    h = admin_headers(client, make_user)
+    rows = [
+        ["101", "2026-11", 500000, 40000, 300, 60000],
+        ["102", "2026-11", 400000, None, None, None],
+        ["101", "Q4 2026", 1500000, 120000, 900, 180000],
+        ["999", "2026-11", 1, 1, 1, 1],          # unknown branch
+        ["103", "نوفمبر", 1, 1, 1, 1],           # bad period
+        ["101", "2026-11", 1, 1, 1, 1],          # repeated
+        ["103", "2026-11", "abc", 1, 1, 1],      # bad value
+    ]
+    res = upload(client, h, "targets", xlsx(rows, TARGET_COLS)).json()
+    assert (res["rows_ok"], res["rows_bad"], res["branches"]) == (3, 4, 2)
+    assert res["periods"] == ["2026-11", "2026-Q4"]
+    assert res["missing"] == 3  # Nov: 103, 104 have none; Q4: 102, 103, 104 → 3 branches overall
+    assert db.scalar(select(func.count()).select_from(Target)) == 4 + 1 + 4
+
+    # Re-upload replaces that branch+period only; an empty cell drops that line.
+    upload(client, h, "targets", xlsx([["101", "2026-11", 550000, None, None, None]], TARGET_COLS))
+    nov = {t.line: t.value for t in db.scalars(select(Target).where(Target.branch_id == 1, Target.period == "2026-11"))}
+    assert nov == {"total": 550000}
+    assert db.scalar(select(func.count()).select_from(Target).where(Target.period == "2026-Q4")) == 4

@@ -79,10 +79,12 @@ export type SalesResult =
   | ({ status: "preview"; import_id: null } & SalesCounts);
 
 // dry_run=true reads and checks the file exactly like a real import, then saves nothing.
-export function uploadSheet<K extends "sales" | "branches" | "users">(kind: K, file: File, dryRun = false) {
+export type TargetsResult = { dry_run?: boolean; rows_ok: number; rows_bad: number; errors: RowError[]; periods: string[]; branches: number; missing: number };
+
+export function uploadSheet<K extends "sales" | "branches" | "users" | "targets">(kind: K, file: File, dryRun = false) {
   const body = new FormData();
   body.append("file", file);
-  return request<K extends "sales" ? SalesResult : BranchesResult>(
+  return request<K extends "sales" ? SalesResult : K extends "targets" ? TargetsResult : BranchesResult>(
     `/admin/uploads/${kind}${dryRun ? "?dry_run=true" : ""}`, { method: "POST", body });
 }
 
