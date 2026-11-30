@@ -38,7 +38,7 @@ const en = {
   importBtn: "Import", importedT: "Imported", importedD: (k: string) => k + " imported. The dashboards show the new numbers now.", another: "Upload another file",
   calSumN: (a: string, b: string) => a + " of " + b + " days in", calMissList: (l: string) => "Missing: " + l + ".", calAllIn: "No days missing.",
   calBack: "A late file for a past day goes in the same way. It fills that day only.",
-  calL: "LAST 14 DAYS", calT: "Daily files", calOk: "Uploaded", calMiss: "Missing", calToday: "Today",
+  calL: "BY MONTH", calPrev: "Previous month", calNext: "Next month", calT: "Daily files", calOk: "Uploaded", calMiss: "Missing", calToday: "Today",
   histL: "UPLOAD HISTORY", histT: "Files imported", histCols: ["File", "Type", "Covers", "Rows", "By", "When", "Status"],
   stImported: "Imported",
   histEmpty: "No files imported yet.", // not in design
@@ -84,7 +84,7 @@ const ar: typeof en = {
   importBtn: "استيراد", importedT: "تم الاستيراد", importedD: (k: string) => "تم استيراد " + k + ". اللوحات تعرض الأرقام الجديدة الآن.", another: "ارفع ملفاً آخر",
   calSumN: (a: string, b: string) => a + " من " + b + " يوماً مرفوعة", calMissList: (l: string) => "ناقص: " + l + ".", calAllIn: "لا أيام ناقصة.",
   calBack: "ملف متأخر ليوم سابق يُرفع بنفس الطريقة، ويملأ ذلك اليوم فقط.",
-  calL: "آخر 14 يوماً", calT: "الملفات اليومية", calOk: "مرفوع", calMiss: "ناقص", calToday: "اليوم",
+  calL: "حسب الشهر", calPrev: "الشهر السابق", calNext: "الشهر التالي", calT: "الملفات اليومية", calOk: "مرفوع", calMiss: "ناقص", calToday: "اليوم",
   histL: "سجل الرفع", histT: "الملفات المستوردة", histCols: ["الملف", "النوع", "الفترة", "الصفوف", "بواسطة", "الوقت", "الحالة"],
   stImported: "مستورد",
   histEmpty: "لم تُستورد ملفات بعد.",

@@ -97,6 +97,6 @@ export function uploadHistory() {
   return request<ImportRow[]>("/admin/uploads/history?limit=20");
 }
 
-export function uploadDays(end?: string) {
-  return request<DaysResult>(`/admin/uploads/days?days=14${end ? "&end=" + end : ""}`);
+export function uploadDays(end?: string, days = 14) {
+  return request<DaysResult>(`/admin/uploads/days?days=${days}${end ? "&end=" + end : ""}`);
 }
