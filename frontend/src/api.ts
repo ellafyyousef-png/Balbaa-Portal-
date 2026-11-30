@@ -102,3 +102,21 @@ export function uploadHistory() {
 export function uploadDays(end?: string, days = 14) {
   return request<DaysResult>(`/admin/uploads/days?days=${days}${end ? "&end=" + end : ""}`);
 }
+
+export type LineKey = "total" | "pushing" | "must" | "cosmetics";
+export type LineFig = { sales: number; target: number | null; month_sales: number; last_same_days: number };
+export type OverviewBranch = {
+  id: number; name: string; area_id: number; area: string; sector_id: number; sector: string;
+  lines?: Record<LineKey, LineFig>;
+};
+export type Overview = {
+  through: string | null;
+  period?: { kind: "month" | "quarter"; key: string; start: string; end: string; days: number; elapsed: number };
+  month?: { days: number; elapsed: number };
+  branches: OverviewBranch[];
+  daily?: ({ date: string } & Record<LineKey, number>)[];
+};
+
+export function salesOverview(period: "month" | "quarter") {
+  return request<Overview>(`/sales/overview?period=${period}`);
+}

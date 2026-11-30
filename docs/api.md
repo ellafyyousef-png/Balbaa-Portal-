@@ -72,3 +72,11 @@ How many branches have sales loaded on each day up to `end` (default today), old
 Both upload endpoints accept `?dry_run=true`. The file is read and checked exactly like a real import, then
 nothing is saved. Sales preview returns `"status": "preview"` plus `days_already_loaded` (days that importing
 would replace), `branches`, `sellers` and `net_sales` (string, sum of المجموع incl. returns).
+
+## GET /sales/overview?period=month|quarter (any signed-in user)
+Sales vs target for the user's scope, up to the newest loaded day (`through`). Per branch and line
+(`total`, `pushing`, `must`, `cosmetics`): `sales` (period to date), `target` (null = none; a quarter without its own
+row = sum of its months), `month_sales` and `last_same_days` (this month to date vs the same days last month).
+Plus `period` (start, end, days, elapsed), `month` and `daily` (scope totals per day). 403 if the user has no branches.
+Line rules (until confirmed by the owner): pushing = القسم/فئة التصنيف contains "push"; must = contains "must"
+(counted in pieces); cosmetics = contains "cosm", "تجميل" or "كوزم".
