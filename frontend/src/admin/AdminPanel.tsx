@@ -6,6 +6,7 @@ import { adminText } from "./text";
 import UploadsTab from "./UploadsTab";
 import UsersTab from "./UsersTab";
 import BranchesTab from "./BranchesTab";
+import TargetsTab from "./TargetsTab";
 import "./admin.css";
 
 // Sidebar icons, from the design's ICONS array (Overview, Branches, Beauty, Stock, Reports, Admin panel, Settings).
@@ -144,6 +145,8 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
 
           {tab === "uploads" ? (
             <UploadsTab lang={lang} data={data} todayIn={todayIn} onChanged={refresh} toast={showToast} />
+          ) : tab === "targets" ? (
+            <TargetsTab lang={lang} />
           ) : tab === "branches" ? (
             <BranchesTab lang={lang} toast={showToast} />
           ) : tab === "users" ? (

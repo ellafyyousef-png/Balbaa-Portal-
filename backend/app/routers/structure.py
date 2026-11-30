@@ -114,3 +114,39 @@ def move_branch(branch_id: int, body: MoveIn, db: Session = Depends(get_db), _: 
     b.area_id = body.area_id
     db.commit()
     return _out(b)
+
+
+# ---------- Admin › Targets tab: read-only grid of what the targets sheet loaded.
+LINES = ("total", "pushing", "must", "cosmetics")
+
+
+def _quarter(d: dt.date) -> tuple[str, list[str]]:
+    q = (d.month - 1) // 3
+    return f"{d.year}-Q{q + 1}", [f"{d.year}-{q * 3 + i + 1:02d}" for i in range(3)]
+
+
+@router.get("/targets")
+def targets(period: str | None = None, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+    newest = db.scalar(select(func.max(SalesLine.sale_date))) or dt.date.today()
+    this = newest.replace(day=1)
+    qkey, qmonths = _quarter(this)
+    periods = [this.strftime("%Y-%m"), _month_add(this, 1).strftime("%Y-%m"), qkey]
+    period = period if period in periods else periods[0]
+    is_q = period == qkey
+    keys = [period, *qmonths] if is_q else [period]
+
+    tg = {(t.branch_id, t.period, t.line): float(t.value) for t in db.scalars(select(Target).where(Target.period.in_(keys)))}
+    rows = []
+    for b in db.scalars(select(Branch).order_by(Branch.name)):
+        cells = {}
+        for ln in LINES:
+            v = tg.get((b.id, period, ln))
+            if v is not None:
+                cells[ln] = {"value": v, "source": "sheet"}
+            elif is_q and all((b.id, m, ln) in tg for m in qmonths):
+                cells[ln] = {"value": sum(tg[(b.id, m, ln)] for m in qmonths), "source": "months"}
+            else:
+                cells[ln] = {"value": None, "source": "missing"}
+        rows.append({"id": b.id, "name": b.name, "area": b.area.name, "sector_id": b.area.sector_id, "lines": cells})
+    sectors = [{"id": s.id, "name": s.name} for s in db.scalars(select(Sector).order_by(Sector.name))]
+    return {"period": period, "periods": periods, "sectors": sectors, "rows": rows}

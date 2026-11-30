@@ -101,3 +101,8 @@ An admin can't remove their own admin role, switch themselves off or delete them
 - `POST /admin/structure/branches` `{code, name, area_id}` → 201. 409 if the code or name is used.
 - `PATCH /admin/structure/branches/{id}` `{code, name}`.
 - `POST /admin/structure/branches/{id}/move` `{area_id}`: the branch moves with all its history (owner, 2026-11-30).
+
+## GET /admin/structure/targets?period=YYYY-MM|YYYY-Qn (admin only)
+Read-only grid for the Targets tab. `periods` = this month, next month, this quarter (from the newest sales day).
+`rows`: per branch `name`, `area`, `sector_id`, `lines.<line>` = `{value, source}` where source is `sheet`,
+`months` (quarter worked out as the sum of its three months) or `missing`.

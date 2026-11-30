@@ -88,3 +88,30 @@
 .br-from span { color: #6E6E7A; }
 .br-from b { font-weight: 500; }
 .br-prev { padding: 12px 14px; border-radius: 14px; background: #FFF1D6; color: #5C3A00; font-size: 13px; line-height: 1.6; }
+
+/* Admin › Targets tab (tTargets block). */
+.tg-card { padding: 22px 24px; gap: 14px; }
+.tg-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.adm .tg-seg { background: #F1F0F5; }
+.tg-miss { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; min-height: 40px; }
+.tg-miss input { width: 18px; height: 18px; margin: 0; accent-color: #B64B43; }
+.tg-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: #55555F; }
+.tg-legend > span { display: inline-flex; align-items: center; gap: 8px; }
+.tg-legend i { width: 14px; height: 14px; border-radius: 4px; }
+.tg-legend .tg-misscount { margin-inline-start: auto; font-weight: 500; }
+.tg-wrap { overflow-x: auto; max-height: 560px; overflow-y: auto; border: 1px solid #F0EFF4; border-radius: 16px; }
+.tg-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 13px; }
+.tg-table thead tr, .tg-table tfoot tr { background: #F8F7FB; }
+.tg-table th { position: sticky; top: 0; background: #F8F7FB; text-align: start; font-weight: 500; padding: 10px 14px; color: #55555F; }
+.tg-table th small { display: block; font-weight: 400; font-size: 11px; color: #6E6E7A; }
+.tg-table .num { text-align: end; }
+.tg-table tbody tr { border-top: 1px solid #F0EFF4; }
+.tg-table td { padding: 10px 14px; }
+.tg-table td small { display: block; font-size: 11px; opacity: .85; }
+.tg-table tfoot tr { border-top: 1px solid #E6E5EC; }
+.tg-table tfoot td { padding: 12px 14px; font-weight: 600; }
+.tg-b { display: flex; flex-direction: column; gap: 2px; }
+.tg-b b { font-weight: 500; }
+.tg-b span { font-size: 11px; color: #6E6E7A; }
+.tg-missing { background: #FDECEA; color: #B42318; font-weight: 500; }
+.tg-months { background: #FFF1D6; color: #6B4300; }

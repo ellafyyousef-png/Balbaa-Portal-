@@ -41,3 +41,17 @@ def test_add_edit_move(client, make_user):
     assert client.patch(f"/admin/structure/branches/{bid}", json={"code": "503", "name": "Moharam II"}, headers=h).json()["name"] == "Moharam II"
     assert client.post(f"/admin/structure/branches/{bid}/move", json={"area_id": 3}, headers=h).json()["area_id"] == 3
     assert client.post(f"/admin/structure/branches/{bid}/move", json={"area_id": 99}, headers=h).status_code == 422
+
+
+def test_targets_grid(client, make_user, db):
+    h = _admin(client, make_user)
+    db.add_all([_line(1, dt.date(2026, 11, 5))] + [Target(branch_id=1, period=p, line="total", value=Decimal(100)) for p in ("2026-10", "2026-11", "2026-12")]
+               + [Target(branch_id=2, period="2026-Q4", line="total", value=Decimal(900))])
+    db.add(SalesImport(id=1, file_name="f", file_hash="h"))
+    db.commit()
+    r = client.get("/admin/structure/targets", headers=h).json()
+    assert r["periods"] == ["2026-11", "2026-12", "2026-Q4"] and r["period"] == "2026-11"
+    by = {x["name"]: x["lines"] for x in r["rows"]}
+    assert by["B1"]["total"] == {"value": 100, "source": "sheet"} and by["B2"]["total"]["source"] == "missing"
+    by = {x["name"]: x["lines"] for x in client.get("/admin/structure/targets?period=2026-Q4", headers=h).json()["rows"]}
+    assert by["B1"]["total"] == {"value": 300, "source": "months"} and by["B2"]["total"] == {"value": 900, "source": "sheet"}

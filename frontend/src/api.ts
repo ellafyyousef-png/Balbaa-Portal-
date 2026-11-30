@@ -163,3 +163,11 @@ export const editBranch = (id: number, body: { code: string; name: string }) =>
   request(`/admin/structure/branches/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 export const moveBranch = (id: number, area_id: number) =>
   request(`/admin/structure/branches/${id}/move`, { method: "POST", body: JSON.stringify({ area_id }) });
+
+// ---------- Admin › Targets tab (docs/api.md: /admin/structure/targets)
+export type TargetCell = { value: number | null; source: "sheet" | "months" | "missing" };
+export type TargetGrid = {
+  period: string; periods: string[]; sectors: { id: number; name: string }[];
+  rows: { id: number; name: string; area: string; sector_id: number; lines: Record<LineKey, TargetCell> }[];
+};
+export const getTargets = (period?: string) => request<TargetGrid>("/admin/structure/targets" + (period ? "?period=" + period : ""));
