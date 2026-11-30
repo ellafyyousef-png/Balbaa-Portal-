@@ -11,16 +11,16 @@ const en = {
   through: (d: string) => "Data through " + d,
   noData: "No sales loaded yet", // not in design
   refreshed: (h: string) => "Last refresh " + h, meRole: "Admin",
-  title: "Admin panel", langL: "Language", refresh: "Refresh data", refreshing: "Reading files…",
+  title: "Admin panel", langL: "Language", refresh: "Refresh data", refreshing: "Reading files",
   soonToast: "This section comes next.",
   tabsL: "Admin sections", tabs: ["Overview", "Uploads", "Users", "Branches", "Targets"],
   upL: "DAILY UPLOAD", upT: "Upload today’s sales file",
   // design said "Excel or CSV"; the backend reads .xlsx only
-  upD: "The Excel export from the pharmacy system. The dashboards update as soon as you import it.",
+  upD: "The Excel export from the pharmacy system. The screens show the new figures after import.",
   todayMissing: "Today’s file isn’t in yet", todayDone: "Today’s file is in",
   drop: "Drag the file here", or: "or", browse: "choose a file", accept: "Excel (.xlsx)",
   kindL: "File type", // not in design
-  reading: "Reading the file…", readSteps: ["Opening the file", "Finding the columns", "Matching branches and sellers", "Checking the days"],
+  reading: "Reading the file", readSteps: ["Opening the file", "Finding the columns", "Matching branches and sellers", "Checking the days"],
   prevT: "Check before importing",
   kinds: { sales: "Daily sales", targets: "Target mapping", users: "Users", branches: "Branch list", sellers: "Beauty sellers" } as Record<Kind, string>,
   cancel: "Cancel",
@@ -39,7 +39,7 @@ const en = {
   badRows: (n: string) => n + " rows can’t be read and will be skipped.", // not in design
   badMore: (n: string) => "Showing the first " + n + ".", // not in design
   rowL: (r: string, why: string) => "Row " + r + ": " + why, // not in design
-  importBtn: "Import", importedT: "Imported", importedD: (k: string) => k + " imported. The dashboards show the new numbers now.", another: "Upload another file",
+  importBtn: "Import", importedT: "Imported", importedD: (k: string) => k + " imported.", another: "Upload another file",
   calSumN: (a: string, b: string) => a + " of " + b + " days in", calMissList: (l: string) => "Missing: " + l + ".", calAllIn: "No days missing.",
   calBack: "A late file for a past day goes in the same way. It fills that day only.",
   calL: "BY MONTH", calPrev: "Previous month", calNext: "Next month", calT: "Daily files", calOk: "Uploaded", calPart: "Some branches", calPartN: (a: string, b: string) => a + " of " + b + " branches", calPartList: (l: string) => "Some branches only: " + l + ".", calMiss: "Missing", calToday: "Today",
@@ -49,7 +49,7 @@ const en = {
   histBad: (n: string) => n + " rows skipped", // not in design
   histUnknown: (n: string) => n + " branch names not in the list", // not in design
   today: "Today", yesterday: "Yesterday",
-  loading: "Loading…", retry: "Try again", // not in design
+  loading: "Loading", retry: "Try again", // not in design
   eForbidden: "This screen is for admins only.", eBig: "The file is larger than 50 MB.",
   eOffline: "Can’t reach the server.", eFailed: "Something went wrong. Try again.",
   eFile: (d: string) => "This file can’t be read: " + d, eType: "Choose an Excel .xlsx file.", // not in design
@@ -66,7 +66,7 @@ const ar: typeof en = {
   soonToast: "هذا القسم في المرحلة التالية.",
   tabsL: "أقسام الإدارة", tabs: ["نظرة عامة", "الرفع اليومي", "المستخدمون", "الفروع", "التارجت"],
   upL: "الرفع اليومي", upT: "ارفع ملف مبيعات اليوم",
-  upD: "ملف Excel من نظام الصيدلية. تتحدث اللوحات بمجرد الاستيراد.",
+  upD: "ملف Excel من نظام الصيدلية. تظهر الأرقام في الشاشات بعد الاستيراد.",
   todayMissing: "ملف اليوم لم يُرفع بعد", todayDone: "تم رفع ملف اليوم",
   drop: "اسحب الملف هنا", or: "أو", browse: "اختر ملفاً", accept: "Excel (.xlsx)",
   kindL: "نوع الملف",
@@ -81,17 +81,17 @@ const ar: typeof en = {
   pv: { covers: "الفترة", rows: "الصفوف", branches: "الفروع", sellers: "البائعون", net: "صافي المبيعات", added: "جديد", changed: "معدّل", missing: "بلا تارجت" },
   egp: "ج.م",
   warnUnknown: (n: string, l: string) => n + " أسماء فروع غير موجودة في القائمة: " + l + ". لن تُحسب مبيعاتها حتى تطابقها أو تضيفها.",
-  warnReplace: "هذا اليوم محمّل بالفعل. الاستيراد يستبدل الملف السابق لنفس اليوم.",
-  warnReplaceN: "بعض هذه الأيام محمّل بالفعل. الاستيراد يستبدل الملف السابق لنفس الأيام.",
+  warnReplace: "هذا اليوم محمّل بالفعل. الاستيراد يستبدل الملف السابق لليوم نفسه.",
+  warnReplaceN: "بعض هذه الأيام محمّل بالفعل. الاستيراد يستبدل الملف السابق للأيام نفسها.",
   okNew: "هذا اليوم غير محمّل بعد. لن يُستبدل شيء.",
   okNewN: "هذه الأيام غير محمّلة بعد. لن يُستبدل شيء.",
   dup: "هذا الملف مستورد من قبل. لن يتغير شيء.",
-  badRows: (n: string) => n + " صفوف لا يمكن قراءتها وسيتم تخطيها.",
+  badRows: (n: string) => n + " صفوف لا يمكن قراءتها وستُتخطى.",
   badMore: (n: string) => "يظهر أول " + n + " فقط.",
   rowL: (r: string, why: string) => "صف " + r + ": " + why,
-  importBtn: "استيراد", importedT: "تم الاستيراد", importedD: (k: string) => "تم استيراد " + k + ". اللوحات تعرض الأرقام الجديدة الآن.", another: "ارفع ملفاً آخر",
+  importBtn: "استيراد", importedT: "تم الاستيراد", importedD: (k: string) => "تم استيراد " + k + ".", another: "ارفع ملفاً آخر",
   calSumN: (a: string, b: string) => a + " من " + b + " يوماً مرفوعة", calMissList: (l: string) => "ناقص: " + l + ".", calAllIn: "لا أيام ناقصة.",
-  calBack: "ملف متأخر ليوم سابق يُرفع بنفس الطريقة، ويملأ ذلك اليوم فقط.",
+  calBack: "ملف متأخر ليوم سابق يُرفع بالطريقة نفسها، ويملأ ذلك اليوم فقط.",
   calL: "حسب الشهر", calPrev: "الشهر السابق", calNext: "الشهر التالي", calT: "الملفات اليومية", calOk: "مرفوع", calPart: "فروع ناقصة", calPartN: (a: string, b: string) => a + " من " + b + " فروع", calPartList: (l: string) => "بعض الفروع فقط: " + l + ".", calMiss: "ناقص", calToday: "اليوم",
   histL: "سجل الرفع", histT: "الملفات المستوردة", histCols: ["الملف", "النوع", "الفترة", "الصفوف", "بواسطة", "الوقت", "الحالة"],
   stImported: "مستورد",
@@ -100,8 +100,8 @@ const ar: typeof en = {
   histUnknown: (n: string) => n + " أسماء فروع خارج القائمة",
   today: "اليوم", yesterday: "أمس",
   loading: "جارٍ التحميل…", retry: "حاول مرة أخرى",
-  eForbidden: "هذه الشاشة للأدمن فقط.", eBig: "الملف أكبر من 50 ميجا.",
-  eOffline: "لا يمكن الوصول للسيرفر.", eFailed: "حدث خطأ. حاول مرة أخرى.",
+  eForbidden: "هذه الشاشة لمسؤول النظام فقط.", eBig: "الملف أكبر من 50 ميجابايت.",
+  eOffline: "تعذّر الاتصال بالخادم.", eFailed: "حدث خطأ. حاول مرة أخرى.",
   eFile: (d: string) => "لا يمكن قراءة هذا الملف: " + d, eType: "اختر ملف Excel بصيغة .xlsx.",
   signOut: "تسجيل الخروج",
 };
