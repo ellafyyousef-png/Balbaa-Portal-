@@ -150,3 +150,31 @@ def targets(period: str | None = None, db: Session = Depends(get_db), _: User = 
         rows.append({"id": b.id, "name": b.name, "area": b.area.name, "sector_id": b.area.sector_id, "lines": cells})
     sectors = [{"id": s.id, "name": s.name} for s in db.scalars(select(Sector).order_by(Sector.name))]
     return {"period": period, "periods": periods, "sectors": sectors, "rows": rows}
+
+
+# ---------- Admin › Overview tab: data health counts and the periods the dashboards can show.
+@router.get("/overview")
+def overview(db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+    from app.routers.accounts import _issue  # local import: accounts imports admin, not structure
+
+    newest = db.scalar(select(func.max(SalesLine.sale_date)))
+    tree = structure(None, db, admin)
+    branches = [b for s in tree["sectors"] for a in s["areas"] for b in a["branches"]]
+    periods = []
+    if newest is not None:
+        for m in tree["months"]:
+            start = dt.date.fromisoformat(m + "-01")
+            end = _month_add(start, 1)
+            days = db.scalar(select(func.count(distinct(SalesLine.sale_date))).where(SalesLine.sale_date >= start, SalesLine.sale_date < end))
+            periods.append({"period": m, "days_loaded": days, "days": (end - start).days})
+        qkey, qmonths = _quarter(newest)
+        qstart = dt.date.fromisoformat(qmonths[0] + "-01")
+        qend = _month_add(dt.date.fromisoformat(qmonths[-1] + "-01"), 1)
+        qdays = db.scalar(select(func.count(distinct(SalesLine.sale_date))).where(SalesLine.sale_date >= qstart, SalesLine.sale_date < qend))
+        periods.append({"period": qkey, "days_loaded": qdays, "days": (qend - qstart).days})
+    return {
+        "through": newest.isoformat() if newest else None, "month": tree["month"], "periods": periods,
+        "users_with_issues": sum(1 for u in db.scalars(select(User)) if _issue(u)),
+        "no_target": sum(1 for b in branches if b["target"] is None),
+        "unlisted": len(tree["unlisted"]), "branches": len(branches),
+    }

@@ -115,3 +115,37 @@
 .tg-b span { font-size: 11px; color: #6E6E7A; }
 .tg-missing { background: #FDECEA; color: #B42318; font-weight: 500; }
 .tg-months { background: #FFF1D6; color: #6B4300; }
+
+/* Admin › Overview tab (tOverview block). */
+.ov-row { display: flex; flex-wrap: wrap; gap: 22px; }
+.ov-health { flex: 1.7 1 520px; min-width: 0; padding: 26px 28px; border-radius: 26px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(22,22,40,.04), 0 10px 30px rgba(22,22,40,.04); display: flex; flex-direction: column; gap: 16px; }
+.ov-hh { display: flex; align-items: center; gap: 12px; }
+.ov-hh > div { display: flex; flex-direction: column; gap: 2px; }
+.ov-ic { width: 42px; height: 42px; border-radius: 12px; background: #B64B43; color: #FFFFFF; display: grid; place-items: center; }
+.ov-eb { font-size: 12px; letter-spacing: .08em; color: #6E6E7A; }
+.ov-eb2 { font-size: 12px; color: #6E6E7A; }
+.ov-health h2 { margin: 0; font-size: 28px; font-weight: 400; letter-spacing: -0.02em; line-height: 1.25; max-width: 22ch; }
+.ov-iss { display: flex; flex-direction: column; gap: 8px; }
+.adm .ov-iss button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; border: 1px solid #F0EFF4; border-radius: 14px; background: #FFFFFF; cursor: pointer; text-align: start; }
+.ov-n { min-width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+.ov-it { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.ov-it b { font-size: 14px; font-weight: 500; }
+.ov-it span { font-size: 12px; color: #6E6E7A; }
+.ov-arr { color: #6E6E7A; }
+.ov-side { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.ov-tiles { display: flex; flex-wrap: wrap; gap: 22px; }
+.ov-gauge { flex: 1 1 160px; min-height: 190px; padding: 18px; border-radius: 26px; background: linear-gradient(165deg,#E4F4E6,#CDEAD2); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ov-gl { align-self: stretch; font-size: 11px; letter-spacing: .08em; font-weight: 600; color: #1F4D2A; }
+.ov-arc { position: relative; width: 150px; height: 84px; margin-top: 8px; }
+.ov-arc svg { position: absolute; inset: 0; }
+.ov-arc > span { position: absolute; inset-inline: 0; bottom: 0; text-align: center; font-size: 36px; letter-spacing: -0.03em; line-height: 1; }
+.ov-gs { font-size: 12px; color: #1F4D2A; }
+.ov-open { flex: 1 1 160px; min-height: 190px; padding: 18px; border-radius: 26px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.22) 0 1px, transparent 1px 7px), linear-gradient(165deg,#F9E0DC,#F0C3BD); display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.ov-open > div { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 10px; }
+.ov-open > div > span { font-size: 38px; letter-spacing: -0.03em; line-height: 1; }
+.ov-open small { font-size: 12px; color: #5A2420; text-align: center; }
+.ov-ol { font-size: 11px; letter-spacing: .08em; font-weight: 600; color: #5A2420; }
+.ov-periods { flex: 1; padding: 22px 24px; border-radius: 26px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(22,22,40,.04), 0 10px 30px rgba(22,22,40,.04); display: flex; flex-direction: column; gap: 12px; }
+.ov-p { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #F4F3F7; font-size: 14px; }
+.ov-files { min-width: 720px; }
+.ov-files .num { text-align: end; }

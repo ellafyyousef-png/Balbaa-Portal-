@@ -106,3 +106,8 @@ An admin can't remove their own admin role, switch themselves off or delete them
 Read-only grid for the Targets tab. `periods` = this month, next month, this quarter (from the newest sales day).
 `rows`: per branch `name`, `area`, `sector_id`, `lines.<line>` = `{value, source}` where source is `sheet`,
 `months` (quarter worked out as the sum of its three months) or `missing`.
+
+## GET /admin/structure/overview (admin only)
+Counts for the Overview tab: `through` (newest sales day), `month`, `branches`, `periods` (the 3 months plus the
+quarter, each `{period, days_loaded, days}`), `users_with_issues`, `no_target` (branches with no total target this
+month) and `unlisted` (branch names in sales files that aren't branches).

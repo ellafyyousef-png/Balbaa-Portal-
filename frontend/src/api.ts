@@ -171,3 +171,11 @@ export type TargetGrid = {
   rows: { id: number; name: string; area: string; sector_id: number; lines: Record<LineKey, TargetCell> }[];
 };
 export const getTargets = (period?: string) => request<TargetGrid>("/admin/structure/targets" + (period ? "?period=" + period : ""));
+
+// ---------- Admin › Overview tab (docs/api.md: /admin/structure/overview)
+export type AdminOverview = {
+  through: string | null; month: string; branches: number;
+  periods: { period: string; days_loaded: number; days: number }[];
+  users_with_issues: number; no_target: number; unlisted: number;
+};
+export const getAdminOverview = () => request<AdminOverview>("/admin/structure/overview");

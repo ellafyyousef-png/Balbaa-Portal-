@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useState } from "react";
+import { AdminOverview, getAdminOverview } from "../api";
+import { Lang } from "../i18n";
+import type { UploadData } from "./AdminPanel";
+import { clock, fmtN, iso, periodName, range } from "./format";
+import "./users.css";
+
+// Copy from the owner's design (AdminPanel.dc.html, tOverview). The design read files from a Drive folder;
+// here the gauge counts days loaded this month and the table lists the last imported sales files.
+const TX = {
+  en: {
+    healthL: "DATA HEALTH", lastRefresh: (h: string) => `Last refreshed ${h}`,
+    heads: ["Everything is ready for today.", "One thing needs fixing before people see the numbers.", "Two things need fixing before people see the numbers.", "Three things need fixing before people see the numbers.", "Four things need fixing before people see the numbers."],
+    iss: {
+      today: ["Today’s file isn’t in yet", "Upload today’s sales file from the Uploads tab."],
+      users: ["Users with a problem", "They can’t sign in, or see the wrong branches"],
+      targets: (m: string) => [`Missing targets for ${m}`, "These branches show no achievement"],
+      unlisted: ["Branch names in sales that aren’t in the list", "Their sales don’t count for any branch"],
+    },
+    daysL: "DAYS LOADED", daysSub: (n: number, m: string) => `of ${n} days in ${m}`, toFix: "Need fixing before the next refresh", issuesL: "OPEN ISSUES",
+    periodsL: "LOADED PERIODS", periodsT: "What the dashboards can show", complete: "Complete", partial: (a: number, b: number) => `Partial · ${a} of ${b} days`, running: "In progress", empty: "No data",
+    filesL: "SALES FILES", filesT: "Last files imported", colFile: "File", colKind: "Type", colCovers: "Covers", colRows: "Rows", colStatus: "Status",
+    sales: "Daily sales", used: "Used", unknownNote: (n: number) => `${n} branch names not in the list`, badNote: (n: number) => `${n} rows skipped`, noFiles: "No files imported yet.",
+    loading: "Loading…", failed: "Couldn’t load the overview.", retry: "Try again",
+  },
+  ar: {
+    healthL: "سلامة البيانات", lastRefresh: (h: string) => `آخر تحديث ${h}`,
+    heads: ["كل شيء جاهز لليوم.", "شيء واحد يحتاج إصلاحاً قبل أن يرى الناس الأرقام.", "شيئان يحتاجان إصلاحاً قبل أن يرى الناس الأرقام.", "ثلاثة أشياء تحتاج إصلاحاً قبل أن يرى الناس الأرقام.", "أربعة أشياء تحتاج إصلاحاً قبل أن يرى الناس الأرقام."],
+    iss: {
+      today: ["ملف اليوم لم يُرفع بعد", "ارفع ملف مبيعات اليوم من تبويب الرفع اليومي."],
+      users: ["مستخدمون لديهم مشكلة", "لا يستطيعون الدخول أو يرون فروعاً خطأ"],
+      targets: (m: string) => [`تارجت ناقص لشهر ${m}`, "هذه الفروع بلا نسبة تحقيق"],
+      unlisted: ["أسماء فروع في المبيعات غير موجودة في القائمة", "مبيعاتها لا تُحسب لأي فرع"],
+    },
+    daysL: "أيام محمّلة", daysSub: (n: number, m: string) => `من ${n} يوماً في ${m}`, toFix: "تحتاج إصلاحاً قبل التحديث القادم", issuesL: "مشكلات مفتوحة",
+    periodsL: "الفترات المحمّلة", periodsT: "ما تستطيع اللوحات عرضه", complete: "مكتمل", partial: (a: number, b: number) => `جزئي · ${a} من ${b} يوماً`, running: "جارٍ", empty: "بلا بيانات",
+    filesL: "ملفات المبيعات", filesT: "آخر الملفات المستوردة", colFile: "الملف", colKind: "النوع", colCovers: "الفترة", colRows: "الصفوف", colStatus: "الحالة",
+    sales: "تصدير مبيعات", used: "مستخدم", unknownNote: (n: number) => `${n} أسماء فروع غير موجودة في القائمة`, badNote: (n: number) => `${n} صف متجاهل`, noFiles: "لم يُستورد أي ملف بعد.",
+    loading: "جارٍ التحميل…", failed: "تعذّر تحميل النظرة العامة.", retry: "حاول مرة أخرى",
+  },
+};
+const SHIELD = "M12 2l8 4v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z";
+
+export default function OverviewTab({ lang, data, todayIn, refreshedAt, goTo }:
+  { lang: Lang; data: UploadData; todayIn: boolean | null; refreshedAt: Date | null; goTo: (tab: "uploads" | "users" | "branches" | "targets") => void }) {
+  const t = TX[lang];
+  const ar = lang === "ar";
+  const n = (x: number) => iso(lang, String(x));
+  const [ov, setOv] = useState<AdminOverview | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); getAdminOverview().then(setOv).catch(() => setFailed(true)); }, []);
+  useEffect(load, [load, data.history]);
+
+  if (failed) return <section className="card us-card" role="alert"><p className="muted">{t.failed}</p><button type="button" className="b-second" style={{ alignSelf: "flex-start" }} onClick={load}>{t.retry}</button></section>;
+  if (!ov) return <section className="card us-card"><p className="muted">{t.loading}</p></section>;
+
+  const monthOnly = (p: string) => periodName(lang, p).replace(/\s*\S+$/, "");
+  const issues = [
+    todayIn === false && { n: "!", title: t.iss.today[0], sub: t.iss.today[1], bad: false, go: () => goTo("uploads") },
+    ov.users_with_issues > 0 && { n: n(ov.users_with_issues), title: t.iss.users[0], sub: t.iss.users[1], bad: true, go: () => goTo("users") },
+    ov.no_target > 0 && { n: n(ov.no_target), title: t.iss.targets(monthOnly(ov.month))[0], sub: t.iss.targets(monthOnly(ov.month))[1], bad: true, go: () => goTo("targets") },
+    ov.unlisted > 0 && { n: n(ov.unlisted), title: t.iss.unlisted[0], sub: t.iss.unlisted[1], bad: true, go: () => goTo("branches") },
+  ].filter(Boolean) as { n: string; title: string; sub: string; bad: boolean; go: () => void }[];
+  const total = (todayIn === false ? 1 : 0) + ov.users_with_issues + ov.no_target + ov.unlisted;
+  const cur = ov.periods[0];
+  const pct = cur && cur.days ? cur.days_loaded / cur.days * 100 : 0;
+  const files = (data.history ?? []).slice(0, 8);
+
+  return (
+    <>
+      <div className="ov-row" role="tabpanel">
+        <section className="ov-health">
+          <div className="ov-hh">
+            <span aria-hidden="true" className="ov-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={SHIELD} /></svg></span>
+            <div><span className="ov-eb">{t.healthL}</span>{refreshedAt && <span className="ov-eb2">{t.lastRefresh(clock(lang, refreshedAt))}</span>}</div>
+          </div>
+          <h2>{t.heads[Math.min(4, issues.length)]}</h2>
+          <div className="ov-iss">
+            {issues.map((i) => (
+              <button key={i.title} type="button" onClick={i.go}>
+                <span className="ov-n" style={i.bad ? { background: "#FDECEA", color: "#B42318" } : { background: "#FFF1D6", color: "#8A5300" }}>{i.n}</span>
+                <span className="ov-it"><b>{i.title}</b><span>{i.sub}</span></span>
+                <span aria-hidden="true" className="ov-arr">{ar ? "←" : "→"}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+        <div className="ov-side">
+          <div className="ov-tiles">
+            <section className="ov-gauge">
+              <span className="ov-gl">{t.daysL}</span>
+              <div className="ov-arc">
+                <svg width="150" height="84" viewBox="0 0 150 84" aria-hidden="true"><path d="M12 78 A63 63 0 0 1 138 78" fill="none" stroke="#FFFFFF" strokeOpacity=".7" strokeWidth="10" strokeLinecap="round" pathLength={100} /><path d="M12 78 A63 63 0 0 1 138 78" fill="none" stroke="#2F7D43" strokeWidth="10" strokeLinecap="round" pathLength={100} strokeDasharray={`${pct} 100`} /></svg>
+                <span>{n(cur?.days_loaded ?? 0)}</span>
+              </div>
+              <span className="ov-gs">{cur ? t.daysSub(cur.days, monthOnly(cur.period)) : ""}</span>
+            </section>
+            <section className="ov-open">
+              <div><span>{n(total)}</span><small>{t.toFix}</small></div>
+              <span className="ov-ol">{t.issuesL}</span>
+            </section>
+          </div>
+          <section className="ov-periods">
+            <span className="eyebrow">{t.periodsL}</span>
+            <span className="card-t">{t.periodsT}</span>
+            {ov.periods.map((p, i) => {
+              const q = p.period.includes("Q");
+              const [state, style] = p.days_loaded === 0 ? [t.empty, "p-mute"] : q ? [t.running, "p-warn"] : p.days_loaded >= p.days ? [t.complete, "p-good"] : [t.partial(p.days_loaded, p.days), "p-warn"];
+              return <div key={i} className="ov-p"><span>{periodName(lang, p.period)}</span><span className={"pill " + style}>{state}</span></div>;
+            })}
+          </section>
+        </div>
+      </div>
+      <section className="card us-card">
+        <div className="us-head-t"><span className="eyebrow">{t.filesL}</span><span className="card-t">{t.filesT}</span></div>
+        <div style={{ overflowX: "auto" }}>
+          <table className="htable ov-files">
+            <thead><tr><th>{t.colFile}</th><th>{t.colKind}</th><th>{t.colCovers}</th><th className="num">{t.colRows}</th><th>{t.colStatus}</th></tr></thead>
+            <tbody>
+              {files.map((f) => (
+                <tr key={f.id}>
+                  <td className="fname">{f.file_name}</td>
+                  <td>{t.sales}</td>
+                  <td>{range(lang, f.date_from, f.date_to, true)}</td>
+                  <td className="num rows">{fmtN(lang, f.rows_ok)}</td>
+                  <td><span className={"pill " + (f.unknown_branches.length ? "p-warn" : "p-good")}>{t.used}</span>
+                    {f.unknown_branches.length > 0 && <span className="sub">{t.unknownNote(f.unknown_branches.length)}</span>}
+                    {f.rows_bad > 0 && <span className="sub">{t.badNote(f.rows_bad)}</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {files.length === 0 && <p className="us-empty">{t.noFiles}</p>}
+        </div>
+      </section>
+    </>
+  );
+}
+

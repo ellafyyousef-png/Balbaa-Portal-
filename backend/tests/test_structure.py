@@ -55,3 +55,16 @@ def test_targets_grid(client, make_user, db):
     assert by["B1"]["total"] == {"value": 100, "source": "sheet"} and by["B2"]["total"]["source"] == "missing"
     by = {x["name"]: x["lines"] for x in client.get("/admin/structure/targets?period=2026-Q4", headers=h).json()["rows"]}
     assert by["B1"]["total"] == {"value": 300, "source": "months"} and by["B2"]["total"] == {"value": 900, "source": "sheet"}
+
+
+def test_overview_counts(client, make_user, db):
+    h = _admin(client, make_user)
+    make_user("2", Role.branch_manager)  # no scope -> an issue
+    db.add(SalesImport(id=1, file_name="f", file_hash="h", unknown_branches="X"))
+    db.add_all([_line(1, dt.date(2026, 11, 5)), _line(2, dt.date(2026, 11, 6)), _line(1, dt.date(2026, 10, 1)),
+                Target(branch_id=1, period="2026-11", line="total", value=Decimal(1))])
+    db.commit()
+    r = client.get("/admin/structure/overview", headers=h).json()
+    assert r["through"] == "2026-11-06" and r["users_with_issues"] == 1 and r["no_target"] == 3 and r["unlisted"] == 1
+    assert r["periods"][0] == {"period": "2026-11", "days_loaded": 2, "days": 30}
+    assert r["periods"][-1] == {"period": "2026-Q4", "days_loaded": 3, "days": 92}

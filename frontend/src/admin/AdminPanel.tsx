@@ -7,6 +7,7 @@ import UploadsTab from "./UploadsTab";
 import UsersTab from "./UsersTab";
 import BranchesTab from "./BranchesTab";
 import TargetsTab from "./TargetsTab";
+import OverviewTab from "./OverviewTab";
 import "./admin.css";
 
 // Sidebar icons, from the design's ICONS array (Overview, Branches, Beauty, Stock, Reports, Admin panel, Settings).
@@ -39,7 +40,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   { lang: Lang; setLang: (l: Lang) => void; user: Me; onSignOut: () => void }) {
   const t = adminText(lang);
   const ar = lang === "ar";
-  const [tab, setTab] = useState<Tab>("uploads");
+  const [tab, setTab] = useState<Tab>("overview");
   const [data, setData] = useState<UploadData>({ history: null, days: null, loading: true, failed: false });
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -145,6 +146,8 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
 
           {tab === "uploads" ? (
             <UploadsTab lang={lang} data={data} todayIn={todayIn} onChanged={refresh} toast={showToast} />
+          ) : tab === "overview" ? (
+            <OverviewTab lang={lang} data={data} todayIn={todayIn} refreshedAt={refreshedAt} goTo={setTab} />
           ) : tab === "targets" ? (
             <TargetsTab lang={lang} />
           ) : tab === "branches" ? (
