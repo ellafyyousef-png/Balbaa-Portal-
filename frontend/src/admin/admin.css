@@ -150,6 +150,7 @@
 .cal-grid .ok { background: #CDEAD2; color: #1F4D2A; }
 .cal-grid .today { border: 1.5px dashed #16161A; }
 .cal-grid .miss { background: #F6CFCA; color: #8F1D14; }
+.cal-grid .part { background: #F9E3B5; color: #7A4B00; }
 .cal-grid .future { color: #B4B4BC; }
 .cal-grid .blank { padding: 0; }
 .cal-wd { text-align: center; font-size: 11px; color: #8A8A94; }

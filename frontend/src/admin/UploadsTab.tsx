@@ -306,18 +306,24 @@ function Calendar({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: 
   const days = cal?.days ?? [];
   const cells = days.map((d) => {
     const dt = day(d.date);
-    const ok = d.branches_loaded > 0, isToday = d.date === today, future = d.date > today;
-    const state = ok ? "ok" : isToday ? "today" : future ? "future" : "miss";
+    const total = cal?.total_branches ?? 0;
+    const ok = d.branches_loaded > 0 && d.branches_loaded >= total, isToday = d.date === today, future = d.date > today;
+    const part = d.branches_loaded > 0 && !ok;
+    const state = ok ? "ok" : part ? "part" : isToday ? "today" : future ? "future" : "miss";
     return {
       key: d.date, state, day: iso(lang, String(dt.getDate())), ok, isToday, future,
       wd: weekdayShort(lang, dt),
-      tip: (future ? "" : (ok ? t.calOk : isToday ? t.calToday : t.calMiss) + " · ") + range(lang, d.date, d.date, false),
+      part,
+      tip: (future ? "" : (ok ? t.calOk : part ? t.calPartN(iso(lang, String(d.branches_loaded)), iso(lang, String(total)))
+        : isToday ? t.calToday : t.calMiss) + " · ") + range(lang, d.date, d.date, false),
     };
   });
   const lead = days.length ? (day(days[0].date).getDay() + 1) % 7 : 0; // Saturday = 0
   const heads = Array.from({ length: 7 }, (_, i) => weekdayShort(lang, new Date(2026, 0, 3 + i))); // 3 Jan 2026 is a Saturday
   const past = cells.filter((c) => !c.future);
-  const missDays = past.filter((c) => !c.ok && !c.isToday).map((c) => c.wd + " " + c.day);
+  const missDays = past.filter((c) => !c.ok && !c.part && !c.isToday).map((c) => c.wd + " " + c.day);
+  const partDays = past.filter((c) => c.part).map((c) => c.wd + " " + c.day);
+  const sep = lang === "ar" ? "، " : ", ";
   const loaded = past.filter((c) => c.ok).length;
   const title = shown ? lastDay(shown).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB",
     { month: "long", year: "numeric", numberingSystem: "latn" } as Intl.DateTimeFormatOptions) : "";
@@ -347,12 +353,14 @@ function Calendar({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: 
           </div>
           <div className="legend">
             <span><i style={{ background: "#CDEAD2" }} />{t.calOk}</span>
+            <span><i style={{ background: "#F9E3B5" }} />{t.calPart}</span>
             <span><i style={{ background: "#F6CFCA" }} />{t.calMiss}</span>
             <span><i style={{ border: "1.5px dashed #16161A" }} />{t.calToday}</span>
           </div>
           <div className="cal-sum">
             <b>{t.calSumN(iso(lang, String(loaded)), iso(lang, String(past.length)))}</b>
-            <span>{(missDays.length ? t.calMissList(missDays.join(lang === "ar" ? "، " : ", ")) : t.calAllIn) + " " + t.calBack}</span>
+            <span>{(missDays.length ? t.calMissList(missDays.join(sep)) : t.calAllIn)
+              + (partDays.length ? " " + t.calPartList(partDays.join(sep)) : "") + " " + t.calBack}</span>
           </div>
         </>
       )}
