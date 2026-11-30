@@ -1,0 +1,43 @@
+import datetime as dt
+from decimal import Decimal
+
+from app.models import Role, SalesImport, SalesLine, Target
+from tests.conftest import login
+
+
+def _admin(client, make_user):
+    make_user("9000", Role.admin)
+    return {"Authorization": "Bearer " + login(client, "9000").json()["access_token"]}
+
+
+def _line(branch_id, day):
+    return SalesLine(import_id=1, branch_id=branch_id, sale_date=day, sold_at=dt.datetime.combine(day, dt.time(10)),
+                     invoice_no="1", item_code="x", item_name="x", packs=1, parts=0, quantity=Decimal(1),
+                     unit_price=Decimal(10), net_amount=Decimal(10), is_return=False)
+
+
+def test_tree_flags_and_unlisted(client, make_user, db):
+    h = _admin(client, make_user)
+    db.add(SalesImport(id=1, file_name="nov.xlsx", file_hash="h", date_from=dt.date(2026, 11, 1), date_to=dt.date(2026, 11, 21),
+                       unknown_branches="Moharam 2, B3"))
+    db.add_all([_line(1, dt.date(2026, 11, 5)), _line(2, dt.date(2026, 10, 5)), Target(branch_id=1, period="2026-11", line="total", value=Decimal(5000))])
+    db.commit()
+    r = client.get("/admin/structure", headers=h).json()
+    assert r["months"] == ["2026-11", "2026-10", "2026-09"] and r["month"] == "2026-11"
+    b = {x["name"]: x for s in r["sectors"] for a in s["areas"] for x in a["branches"]}
+    assert b["B1"]["target"] == 5000 and b["B1"]["has_sales"] and not b["B2"]["has_sales"] and b["B2"]["target"] is None
+    assert [u["name"] for u in r["unlisted"]] == ["Moharam 2"]  # B3 is a branch now
+    r = client.get("/admin/structure?month=2026-10", headers=h).json()
+    b = {x["name"]: x for s in r["sectors"] for a in s["areas"] for x in a["branches"]}
+    assert b["B2"]["has_sales"] and not b["B1"]["has_sales"]
+
+
+def test_add_edit_move(client, make_user):
+    h = _admin(client, make_user)
+    r = client.post("/admin/structure/branches", json={"code": "501", "name": "Moharam 2", "area_id": 2}, headers=h)
+    assert r.status_code == 201
+    bid = r.json()["id"]
+    assert client.post("/admin/structure/branches", json={"code": "502", "name": "Moharam 2", "area_id": 2}, headers=h).status_code == 409
+    assert client.patch(f"/admin/structure/branches/{bid}", json={"code": "503", "name": "Moharam II"}, headers=h).json()["name"] == "Moharam II"
+    assert client.post(f"/admin/structure/branches/{bid}/move", json={"area_id": 3}, headers=h).json()["area_id"] == 3
+    assert client.post(f"/admin/structure/branches/{bid}/move", json={"area_id": 99}, headers=h).status_code == 422

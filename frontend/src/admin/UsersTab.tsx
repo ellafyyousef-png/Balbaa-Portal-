@@ -223,7 +223,7 @@ export default function UsersTab({ lang, user, toast }: { lang: Lang; user: Me; 
   );
 }
 
-function Dialog({ title, width, onClose, onSubmit, closeL, children }: { title: string; width: number; onClose: () => void; onSubmit: (e: FormEvent) => void; closeL: string; children: React.ReactNode }) {
+export function Dialog({ title, width, onClose, onSubmit, closeL, children }: { title: string; width: number; onClose: () => void; onSubmit: (e: FormEvent) => void; closeL: string; children: React.ReactNode }) {
   return (
     <div className="us-modal">
       <button type="button" aria-label={closeL} className="us-scrim" onClick={onClose} />
@@ -235,7 +235,7 @@ function Dialog({ title, width, onClose, onSubmit, closeL, children }: { title: 
   );
 }
 
-function Foot({ cancel, onCancel, busy, danger, children }: { cancel: string; onCancel: () => void; busy: boolean; danger?: boolean; children: React.ReactNode }) {
+export function Foot({ cancel, onCancel, busy, danger, children }: { cancel: string; onCancel: () => void; busy: boolean; danger?: boolean; children: React.ReactNode }) {
   return (
     <div className="us-foot">
       <button type="button" className="b-second" onClick={onCancel}>{cancel}</button>

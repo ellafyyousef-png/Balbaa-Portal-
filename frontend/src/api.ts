@@ -148,3 +148,18 @@ export const editAccount = (code: string, body: AccountIn) =>
 export const setAccountPassword = (code: string, password: string) =>
   request<Account>(`/admin/accounts/${code}/password`, { method: "PUT", body: JSON.stringify({ password }) });
 export const deleteAccount = (code: string) => request<void>(`/admin/accounts/${code}`, { method: "DELETE" });
+
+// ---------- Admin › Branches tab (docs/api.md: /admin/structure)
+export type StructBranch = { id: number; code: string | null; name: string; target: number | null; has_sales: boolean };
+export type StructureResult = {
+  month: string; months: string[];
+  sectors: { id: number; name: string; areas: { id: number; name: string; branches: StructBranch[] }[] }[];
+  unlisted: { name: string; files: number; last_file: string; last_date: string | null }[];
+};
+export const getStructure = (month?: string) => request<StructureResult>("/admin/structure" + (month ? "?month=" + month : ""));
+export const addBranch = (body: { code: string; name: string; area_id: number }) =>
+  request("/admin/structure/branches", { method: "POST", body: JSON.stringify(body) });
+export const editBranch = (id: number, body: { code: string; name: string }) =>
+  request(`/admin/structure/branches/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+export const moveBranch = (id: number, area_id: number) =>
+  request(`/admin/structure/branches/${id}/move`, { method: "POST", body: JSON.stringify({ area_id }) });

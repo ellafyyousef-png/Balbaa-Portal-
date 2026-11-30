@@ -93,3 +93,11 @@ cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برف�
 - `PUT /admin/accounts/{code}/password` `{password}`.
 - `DELETE /admin/accounts/{code}` → 204. Upload history keeps the file with no uploader.
 An admin can't remove their own admin role, switch themselves off or delete themselves (422).
+
+## Admin › Branches tab: `/admin/structure` (admin only)
+- `GET /admin/structure?month=YYYY-MM` → `months` (the 3 months up to the newest sales day), `month`, `sectors`
+  (→ `areas` → `branches`: `id`, `code`, `name`, `target` = month total-line target or null, `has_sales`), and
+  `unlisted`: names the sales importer couldn't match (`name`, `files`, `last_file`, `last_date`), minus names that are branches now.
+- `POST /admin/structure/branches` `{code, name, area_id}` → 201. 409 if the code or name is used.
+- `PATCH /admin/structure/branches/{id}` `{code, name}`.
+- `POST /admin/structure/branches/{id}/move` `{area_id}`: the branch moves with all its history (owner, 2026-11-30).
