@@ -17,18 +17,20 @@ router = APIRouter(prefix="/sales", tags=["sales"])
 LINES = ["total", "pushing", "must", "cosmetics"]
 
 
-def _like(*words: str):
-    cols = (SalesLine.department, SalesLine.category)
-    return or_(*[func.lower(c).like(f"%{w}%") for c in cols for w in words])
+def _is(col, *names: str):
+    """Exact match on a sales column, ignoring case and spaces at the ends."""
+    return func.lower(func.trim(col)).in_([n.lower() for n in names])
 
 
-# How each target line is counted from sales lines. Pushing = department "pushing list" (ERP mapping).
-# Cosmetics and "Cosmo must sale" are matched by department/category words until the owner confirms the rule.
+# How each target line is counted from sales lines (owner, 2026-11-30):
+# pushing = القسم "pushing list"; must = القسم "cosmo must sales" (in pieces);
+# cosmetics = فئة التصنيف one of medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
+COSMETIC_CATEGORIES = ("medical cosmetics", "صبغات", "برفان", "مستحضرات تجميل", "مستلزمات اطفال", "مستلزمات أطفال")
 LINE_FILTER = {
     "total": None,
-    "pushing": _like("push"),
-    "must": _like("must"),
-    "cosmetics": _like("cosm", "تجميل", "كوزم"),
+    "pushing": _is(SalesLine.department, "pushing list"),
+    "must": _is(SalesLine.department, "cosmo must sales", "cosmo must sale"),
+    "cosmetics": _is(SalesLine.category, *COSMETIC_CATEGORIES),
 }
 # "Cosmo must sale" targets are in pieces, the others in EGP.
 LINE_VALUE = {"must": SalesLine.quantity}

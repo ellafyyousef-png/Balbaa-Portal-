@@ -16,6 +16,8 @@ def test_overview_scopes_targets_and_growth(client, make_user, db):
         sale("B1", "2026/11/02", "7", 20, ret=True),
     ]
     rows[1][12] = "pushing list"  # department of invoice 2
+    rows[0][13] = "Medical Cosmetics"  # category of invoice 1
+    rows[2][12] = "cosmo must sales"  # department of invoice 3 (B2), counted in pieces
     upload(client, h, "sales", xlsx(rows, SALES_HEADER))
     db.add_all([Target(branch_id=1, period="2026-11", line="total", value=3000),
                 Target(branch_id=1, period="2026-Q4", line="total", value=9000),
@@ -32,6 +34,8 @@ def test_overview_scopes_targets_and_growth(client, make_user, db):
     assert [b["name"] for b in res["branches"]] == ["B1", "B2"]  # B3 is another area
     assert b1["lines"]["total"] == {"sales": 130.0, "target": 3000.0, "month_sales": 130.0, "last_same_days": 40.0}
     assert b1["lines"]["pushing"]["sales"] == 50.0
+    assert b1["lines"]["cosmetics"]["sales"] == 100.0
+    assert b2["lines"]["must"]["sales"] == 1.0 and b1["lines"]["must"]["sales"] == 0.0
     assert [d["total"] for d in res["daily"]] == [100.0, 60.0]
 
     q = client.get("/sales/overview?period=quarter", headers=headers(client, "200")).json()

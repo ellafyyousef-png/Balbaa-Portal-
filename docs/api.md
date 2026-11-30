@@ -78,5 +78,5 @@ Sales vs target for the user's scope, up to the newest loaded day (`through`). P
 (`total`, `pushing`, `must`, `cosmetics`): `sales` (period to date), `target` (null = none; a quarter without its own
 row = sum of its months), `month_sales` and `last_same_days` (this month to date vs the same days last month).
 Plus `period` (start, end, days, elapsed), `month` and `daily` (scope totals per day). 403 if the user has no branches.
-Line rules (until confirmed by the owner): pushing = القسم/فئة التصنيف contains "push"; must = contains "must"
-(counted in pieces); cosmetics = contains "cosm", "تجميل" or "كوزم".
+Line rules (owner, 2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (counted in pieces);
+cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
