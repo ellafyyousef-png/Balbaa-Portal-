@@ -122,3 +122,24 @@ class BeautySeller(Base):
     code: Mapped[str] = mapped_column(String(50), unique=True)
     name: Mapped[str] = mapped_column(String(150))
     branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
+
+
+class Decision(Base):
+    """An action a manager took on a branch line (or their own note when action is 'custom').
+    base_daily is the line's average daily sales in the 7 days up to the decision; outcome_daily and uplift
+    are filled once 7 more days of sales are loaded. The decision engine learns from these rows."""
+    __tablename__ = "decisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    branch_id: Mapped[int | None] = mapped_column(ForeignKey("branches.id"), index=True)
+    line: Mapped[str | None] = mapped_column(String(20))
+    action: Mapped[str] = mapped_column(String(30))
+    note: Mapped[str | None] = mapped_column(String(300))
+    decided_on: Mapped[dt.date] = mapped_column(Date, index=True)
+    pace: Mapped[float | None] = mapped_column(Numeric(7, 2))
+    gap_band: Mapped[str | None] = mapped_column(String(10))
+    size_band: Mapped[str | None] = mapped_column(String(10))
+    base_daily: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    outcome_daily: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    uplift: Mapped[float | None] = mapped_column(Numeric(9, 4))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
