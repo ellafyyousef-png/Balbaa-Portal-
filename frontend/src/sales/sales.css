@@ -89,3 +89,44 @@
 .sv-worst .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .sv-worst .nm b { font-size: 14px; font-weight: 500; }
 .sv-worst .nm span { font-size: 12px; color: #6E6E7A; }
+
+/* Header search + branch ranking drawer (OwnerView.dc.html: header, #drawer) */
+.sv-search { display: flex; align-items: center; gap: 10px; min-width: 200px; height: 44px; padding: 0 14px; border: 1px solid #E6E5EC; border-radius: 14px; background: #FFFFFF; color: #6E6E7A; font-size: 14px; cursor: pointer; }
+.sv-go { width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(255,255,255,.75); display: grid; place-items: center; cursor: pointer; flex: none; }
+button.sv-worst { width: 100%; border: 0; background: transparent; cursor: pointer; text-align: start; font: inherit; color: inherit; }
+button.sv-worst:hover { background: #F6F5F9; }
+.sv-dlg { position: fixed; inset: 0; z-index: 40; }
+.sv-scrim { position: absolute; inset: 0; border: 0; background: rgba(22,22,26,.32); cursor: default; }
+.sv-drawer { position: absolute; top: 0; bottom: 0; inset-inline-end: 0; width: min(560px, 100%); box-sizing: border-box; background: #FFFFFF; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(22,22,40,.2); }
+.sv-dhead { padding: 24px 24px 14px; display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid #F0EFF4; }
+.sv-dhead.row-h { padding: 20px 24px; flex-direction: row; justify-content: space-between; align-items: center; gap: 10px; }
+.sv-dt { font-size: 20px; font-weight: 500; }
+.sv-x-btn { width: 40px; height: 40px; border-radius: 12px; border: 1px solid #E6E5EC; background: #FFFFFF; font-size: 18px; cursor: pointer; flex: none; }
+.sv-back { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid #E6E5EC; border-radius: 12px; background: #FFFFFF; font-size: 13px; cursor: pointer; }
+.sv-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #6E6E7A; }
+.sv-field input { height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid #D9D8E0; border-radius: 12px; font-size: 14px; color: #16161A; }
+.sv-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.sv-inline select { height: 40px; padding: 0 10px; border: 1px solid #D9D8E0; border-radius: 10px; font-size: 13px; background: #FFFFFF; }
+.sv-check { width: 18px; height: 18px; accent-color: #B64B43; margin: 0; }
+.sv-dbody { flex: 1; overflow-y: auto; padding: 8px 14px 20px; }
+.sv-dbody.det { padding: 22px 24px; display: flex; flex-direction: column; gap: 18px; }
+.sv-rank { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 10px; border: 0; border-bottom: 1px solid #F4F3F7; background: transparent; cursor: pointer; text-align: start; font: inherit; color: inherit; }
+.sv-rank:hover { background: #F6F5F9; }
+.sv-rank .r { width: 26px; font-size: 12px; color: #6E6E7A; flex: none; }
+.sv-rank .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sv-rank .nm b { font-size: 14px; font-weight: 500; }
+.sv-rank .nm span { font-size: 12px; color: #6E6E7A; }
+.sv-rank .v { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; }
+.sv-rank .v small { font-size: 11px; color: #6E6E7A; }
+.sv-dname { font-size: 26px; font-weight: 400; letter-spacing: -0.02em; }
+.sv-dstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sv-dstats > div { padding: 16px; border-radius: 18px; background: #F6F5F9; display: flex; flex-direction: column; gap: 4px; }
+.sv-dstats span { font-size: 12px; color: #6E6E7A; }
+.sv-dstats b { font-size: 30px; font-weight: 400; }
+.sv-dline { padding: 14px 16px; border: 1px solid #ECEBF1; border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
+.sv-dline .tr { position: relative; display: block; height: 6px; border-radius: 99px; background: #ECEBF1; }
+.sv-dline .tr > span:first-child { display: block; height: 6px; border-radius: 99px; }
+.sv-dline .ex { position: absolute; top: -3px; width: 2px; height: 12px; background: #B64B43; border-radius: 2px; }
+.sv-dline .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 12px; color: #6E6E7A; }
+.sv-dline .g3 span { display: flex; flex-direction: column; gap: 2px; }
+.sv-dline .g3 b { font-weight: 500; color: #16161A; font-size: 13px; }

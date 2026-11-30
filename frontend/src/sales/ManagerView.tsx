@@ -19,6 +19,8 @@ const SPARK = "M12 3l1.9 5.6L19.5 10.5 13.9 12.4 12 18l-1.9-5.6L4.5 10.5l5.6-1.9
 const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
 const UNIT: Record<LineKey, "egp" | "pcs"> = { total: "egp", pushing: "egp", must: "pcs", cosmetics: "egp" };
 type Period = "month" | "quarter";
+type Sort = "pace" | "sales" | "left";
+const GLOBAL = ["admin", "top_management", "owner"];
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
 const band = (p: number) => (p >= 100 ? { c: "#2F7D43", bg: "#E6F4EA", k: 0 } : p >= 90 ? { c: "#8A5300", bg: "#FFF1D6", k: 1 } : { c: "#B42318", bg: "#FDECEA", k: 2 });
@@ -37,6 +39,21 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number>();
+  const [chip, setChip] = useState(-1); // -1 = whole scope; else index into the sector/area chips
+  const [drawer, setDrawer] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>("pace");
+  const [below, setBelow] = useState(false);
+  const openList = () => { setDrawer(true); setPicked(null); };
+  const openBranch = (id: number) => { setDrawer(true); setPicked(id); };
+  const closeAll = () => { setDrawer(false); setPicked(null); };
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeAll(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
 
   const load = useCallback(() => {
     setFailed(false);
@@ -55,8 +72,17 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const greeting = t.greet[h < 12 ? 0 : h < 17 ? 1 : 2] + (ar ? "، " : ", ") + user.name;
   const roleName = T[lang].roles[user.role] ?? user.role;
   const isBranch = user.role === "branch_manager";
+  // header chips: sectors for company-wide roles, areas for a sector manager, none below that (as in the design)
+  const allRows = (data?.branches ?? []).filter((b) => b.lines);
+  const chipKind = GLOBAL.includes(user.role) ? "sector" : user.role === "sector_manager" ? "area" : "none";
+  const chipOpts: { id: number; name: string }[] = [];
+  allRows.forEach((b) => {
+    const id = chipKind === "sector" ? b.sector_id : b.area_id, name = chipKind === "sector" ? b.sector : b.area;
+    if (chipKind !== "none" && !chipOpts.some((o) => o.id === id)) chipOpts.push({ id, name });
+  });
+  const chipLabels = chipOpts.length > 1 ? [chipKind === "sector" ? t.allSectors : t.allAreas].concat(chipOpts.map((o) => o.name)) : [];
 
-  const shell = (body: React.ReactNode) => (
+  const shell = (body: React.ReactNode, overlay?: React.ReactNode) => (
     <div className="adm" dir={ar ? "rtl" : "ltr"} lang={lang}>
       <div className="adm-wrap">
         <aside className="adm-side" aria-label={t.navLabel}>
@@ -66,9 +92,9 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
           </div>
           <nav className="side-nav">
             {t.nav.map((label, i) => (
-              <button key={i} type="button" className="hz" aria-current={i === 0 ? "page" : undefined} onClick={i === 0 ? undefined : () => showToast(t.soonToast)}>
+              <button key={i} type="button" className="hz" aria-current={i === 0 ? "page" : undefined} onClick={i === 0 ? undefined : i === 1 ? openList : () => showToast(t.soonToast)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
-                <span>{label}</span>{i > 0 && <small>{t.soon}</small>}
+                <span>{label}</span>{i > 1 && <small>{t.soon}</small>}
               </button>
             ))}
           </nav>
@@ -85,6 +111,17 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
               <h1>{greeting}</h1>
             </div>
             <div className="head-actions">
+              {chipLabels.length > 0 && (
+                <div role="group" aria-label={chipKind === "sector" ? t.scopeL : t.areaL}>
+                  {chipLabels.map((label, i) => (
+                    <button key={i} type="button" className={"seg-btn" + (chip === i - 1 ? " on" : "")} aria-pressed={chip === i - 1} onClick={() => { setChip(i - 1); setPicked(null); }}>{label}</button>
+                  ))}
+                </div>
+              )}
+              <button type="button" className="sv-search" onClick={openList}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" /></svg>
+                <span>{t.search}</span>
+              </button>
               <div role="group" aria-label={t.langL}>
                 <button type="button" className={"seg-btn" + (!ar ? " on" : "")} aria-pressed={!ar} onClick={() => setLang("en")}>EN</button>
                 <button type="button" className={"seg-btn" + (ar ? " on" : "")} aria-pressed={ar} onClick={() => setLang("ar")}>ع</button>
@@ -96,6 +133,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
         </main>
       </div>
       {toast && <div role="status" className="toast" style={{ transform: `translateX(${ar ? "50%" : "-50%"})` }}>{toast}</div>}
+      {overlay}
     </div>
   );
 
@@ -104,7 +142,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   if (!data.through || !data.period || !data.month) return shell(<section className="card sv-card"><p className="sv-muted">{t.noData}</p></section>);
 
   const P = data.period, MO = data.month, q = P.kind === "quarter";
-  const rows = data.branches.filter((b) => b.lines);
+  const sel = chip >= 0 ? chipOpts[chip] : undefined;
+  const rows = !sel ? allRows : allRows.filter((b) => (chipKind === "sector" ? b.sector_id : b.area_id) === sel.id);
   const calc = (bs: typeof rows, ln: LineKey): M => {
     let sales = 0, salesT = 0, target = 0, sN = 0, sL = 0, has = false;
     bs.forEach((b) => {
@@ -137,7 +176,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     + (weakest && weakest.m.pace < 100 ? t.sumWeak(t.lines[weakest.ln], pct(weakest.m.pace)) : weakest ? t.sumAllGood : "");
   const st0 = band(M.pace);
   const expW = (P.elapsed / P.days * 100) + "%";
-  const scopeName = isBranch ? rows[0]?.name : user.role === "area_manager" ? rows[0]?.area : user.role === "sector_manager" ? rows[0]?.sector : T[lang].branches(rows.length);
+  const scopeName = sel ? (chipKind === "sector" ? t.sectorName(sel.name) : t.areaName(sel.name)) : isBranch ? rows[0]?.name : user.role === "area_manager" ? rows[0]?.area : user.role === "sector_manager" ? rows[0]?.sector : T[lang].branches(rows.length);
   const loc = ar ? "ar-EG" : "en-GB";
   const pname = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString(loc, { ...o, numberingSystem: "latn" } as Intl.DateTimeFormatOptions);
   const periodName = q ? (ar ? "الربع " + ["الأول", "الثاني", "الثالث", "الرابع"][Number(P.key.slice(-1)) - 1] + " " + iso(lang, P.key.slice(0, 4)) : "Q" + P.key.slice(-1) + " " + P.key.slice(0, 4))
@@ -167,6 +206,94 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const ymax = stepN * 4;
   const ticks = [0, 1, 2, 3, 4].map((i) => ({ lbl: fk(stepN * i), pos: i * 25 + "%" }));
   const tipShift = ar ? "50%" : "-50%";
+
+  // branch ranking drawer (search, sort, below-90% filter, one-branch detail), as in the design
+  const qq = query.trim().toLowerCase();
+  const list = rows.map((b) => ({ b, m: calc([b], line) })).filter((x) => (!qq || x.b.name.toLowerCase().includes(qq) || x.b.area.toLowerCase().includes(qq)) && (!below || (x.m.hasTarget && x.m.pace < 90)));
+  list.sort(sort === "sales" ? (a, b) => b.m.sales - a.m.sales : sort === "left" ? (a, b) => b.m.rem - a.m.rem : (a, b) => (a.m.hasTarget ? a.m.pace : 1e9) - (b.m.hasTarget ? b.m.pace : 1e9));
+  const detB = picked === null ? undefined : allRows.find((b) => b.id === picked);
+  const pw = t.periodWords[P.kind === "quarter" ? 1 : 0];
+  const drawerEl = drawer && (
+    <div className="sv-dlg">
+      <button type="button" className="sv-scrim" aria-label={t.close} onClick={closeAll} />
+      <div role="dialog" aria-modal="true" aria-label={t.rankT} className="sv-drawer">
+        {!detB ? <>
+          <div className="sv-dhead">
+            <div className="sv-between" style={{ flexWrap: "nowrap" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span className="sv-dt">{t.rankT}</span>
+                <span className="sv-muted" style={{ fontSize: 13 }}>{t.lines[line] + " · " + pw + " · " + scopeName}</span>
+              </div>
+              <button type="button" className="sv-x-btn" aria-label={t.close} onClick={closeAll}>×</button>
+            </div>
+            <label className="sv-field">{t.searchL}
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchPh} autoFocus />
+            </label>
+            <div className="sv-between" style={{ alignItems: "center" }}>
+              <label className="sv-inline">{t.sortL}
+                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                  {(["pace", "sales", "left"] as Sort[]).map((v, i) => <option key={v} value={v}>{t.sorts[i]}</option>)}
+                </select>
+              </label>
+              <label className="sv-inline" style={{ cursor: "pointer" }}>
+                <input type="checkbox" checked={below} onChange={() => setBelow(!below)} className="sv-check" />{t.belowOnly}
+              </label>
+            </div>
+          </div>
+          <div className="sv-dbody">
+            {list.length === 0 && <p className="sv-muted" style={{ margin: "24px 10px", fontSize: 14 }}>{t.none}</p>}
+            {list.map((x, i) => (
+              <button key={x.b.id} type="button" className="sv-rank" onClick={() => setPicked(x.b.id)}>
+                <span className="r">{iso(lang, String(i + 1))}</span>
+                <span className="nm"><b>{x.b.name}</b><span>{t.areaOf(x.b.area)}</span></span>
+                <span className="v"><span>{fmt(x.m.sales) + " " + unit}</span>{x.m.hasTarget && <small>{t.leftShort(fk(x.m.rem))}</small>}</span>
+                <span className="sv-pill s" style={{ minWidth: 54, textAlign: "center", ...pill(x.m.hasTarget ? x.m.pace : null) }}>{x.m.hasTarget ? pct(x.m.pace) : t.noTarget}</span>
+              </button>
+            ))}
+          </div>
+        </> : (() => {
+          const bm = calc([detB], line);
+          return <>
+            <div className="sv-dhead row-h">
+              <button type="button" className="sv-back" onClick={() => setPicked(null)}><span aria-hidden="true">{ar ? "→" : "←"}</span>{t.back}</button>
+              <button type="button" className="sv-x-btn" aria-label={t.close} onClick={closeAll}>×</button>
+            </div>
+            <div className="sv-dbody det">
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span className="sv-dname">{detB.name}</span>
+                <span className="sv-muted" style={{ fontSize: 13 }}>{t.areaOf(detB.area) + " · " + t.sectorName(detB.sector)}</span>
+              </div>
+              <div className="sv-dstats">
+                <div><span>{t.paceToday}</span><b style={{ color: bm.hasTarget ? band(bm.pace).c : "#16161A" }}>{bm.hasTarget ? pct(bm.pace) : "—"}</b></div>
+                <div><span>{t.vsLast}</span><b>{sgn(bm.growth)}</b></div>
+              </div>
+              <span className="sv-eyebrow">{t.detLines + " · " + pw}</span>
+              {LINES.map((ln) => {
+                const m = calc([detB], ln), u = t.units[UNIT[ln]];
+                return (
+                  <div key={ln} className="sv-dline">
+                    <div className="sv-between" style={{ alignItems: "center", flexWrap: "nowrap" }}>
+                      <span style={{ fontSize: 14, fontWeight: 500 }}>{t.lines[ln]}</span>
+                      <span className="sv-pill s" style={pill(m.hasTarget ? m.pace : null)}>{m.hasTarget ? pct(m.pace) : t.noTarget}</span>
+                    </div>
+                    <span className="tr">
+                      <span style={{ width: Math.min(100, m.ach) + "%", background: ln === line ? "#16161A" : "#B9B8C4" }} />
+                      <span aria-hidden="true" className="ex" style={{ insetInlineStart: expW }} />
+                    </span>
+                    <div className="g3">
+                      <span>{t.sold}<b>{fmt(m.sales) + " " + u}</b></span>
+                      <span>{t.targetW}<b>{m.hasTarget ? fmt(m.target) + " " + u : "—"}</b></span>
+                      <span>{t.perDayW}<b>{m.hasTarget ? fmt(m.perDay) + " " + u : "—"}</b></span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>;
+        })()}
+      </div>
+    </div>
+  );
 
   const seg = (on: boolean) => "seg-btn" + (on ? " on" : "");
 
@@ -260,7 +387,10 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
       <div className="sv-side">
         <div className="row">
           <section className="sv-gauge">
-            <span className="sv-eyebrow b">{isBranch ? t.monthGone : t.onPaceL}</span>
+            <div className="sv-between" style={{ alignSelf: "stretch", alignItems: "center", flexWrap: "nowrap" }}>
+              <span className="sv-eyebrow b">{isBranch ? t.monthGone : t.onPaceL}</span>
+              {!isBranch && <button type="button" className="sv-go" aria-label={t.viewOnPace} onClick={openList}><span aria-hidden="true">{arrow}</span></button>}
+            </div>
             <div className="g">
               <svg width="150" height="84" viewBox="0 0 150 84" aria-hidden="true">
                 <path d="M12 78 A63 63 0 0 1 138 78" fill="none" stroke="#FFFFFF" strokeOpacity=".7" strokeWidth="10" strokeLinecap="round" pathLength={100} />
@@ -316,15 +446,15 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             {byPace.slice(0, 3).map((x) => (
-              <div key={x.b.id} className="sv-worst">
+              <button key={x.b.id} type="button" className="sv-worst" onClick={() => openBranch(x.b.id)}>
                 <span className="ini" aria-hidden="true">{x.b.name.replace(/^(ال|El-|Al-)/, "").charAt(0)}</span>
                 <span className="nm"><b>{x.b.name}</b><span>{t.areaOf(x.b.area)}</span></span>
                 <span className="sv-pill s" style={pill(x.m.pace)}>{pct(x.m.pace)}</span>
-              </div>
+              </button>
             ))}
           </div>
         </section>
       </div>
     )}
-  </>);
+  </>, drawerEl);
 }
