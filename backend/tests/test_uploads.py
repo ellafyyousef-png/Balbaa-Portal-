@@ -208,3 +208,23 @@ def test_targets_upload_replaces_by_branch_and_period(client, make_user, db):
     nov = {t.line: t.value for t in db.scalars(select(Target).where(Target.branch_id == 1, Target.period == "2026-11"))}
     assert nov == {"total": 550000}
     assert db.scalar(select(func.count()).select_from(Target).where(Target.period == "2026-Q4")) == 4
+
+
+SELLER_COLS = ["كود البائع", "اسم البائع", "كود الفرع"]
+
+
+def test_sellers_upload(client, make_user, db):
+    from app.models import BeautySeller
+    for b in db.scalars(select(Branch)):
+        b.code = str(100 + b.id)
+    db.commit()
+    h = admin_headers(client, make_user)
+    upload(client, h, "sales", xlsx([sale()], SALES_HEADER))  # seller "بائع 1" has sales
+    rows = [["5001", "بائع 1", "101"], ["5002", "منى", "102"], ["5003", "x", "999"], ["5001", "dup", "101"], ["", "y", "101"]]
+    res = upload(client, h, "sellers", xlsx(rows, SELLER_COLS)).json()
+    assert (res["created"], res["updated"], res["rows_bad"]) == (2, 0, 3)
+    assert res["no_sales"] == ["منى"]
+    res = upload(client, h, "sellers", xlsx([["5002", "منى علي", "103"]], SELLER_COLS)).json()
+    assert (res["created"], res["updated"]) == (0, 1)
+    s = db.scalar(select(BeautySeller).where(BeautySeller.code == "5002"))
+    assert (s.name, s.branch_id) == ("منى علي", 3)

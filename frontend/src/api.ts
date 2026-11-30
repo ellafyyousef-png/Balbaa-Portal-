@@ -64,7 +64,7 @@ export function me() {
 
 export type RowError = { row: number; reason: string };
 
-export type BranchesResult = { dry_run?: boolean; created: number; updated: number; rows_bad: number; errors: RowError[] };
+export type BranchesResult = { dry_run?: boolean; created: number; updated: number; rows_bad: number; errors: RowError[]; no_sales?: string[] };
 
 type SalesCounts = {
   rows_ok: number; rows_bad: number; errors: RowError[];
@@ -81,7 +81,7 @@ export type SalesResult =
 // dry_run=true reads and checks the file exactly like a real import, then saves nothing.
 export type TargetsResult = { dry_run?: boolean; rows_ok: number; rows_bad: number; errors: RowError[]; periods: string[]; branches: number; missing: number };
 
-export function uploadSheet<K extends "sales" | "branches" | "users" | "targets">(kind: K, file: File, dryRun = false) {
+export function uploadSheet<K extends "sales" | "branches" | "users" | "targets" | "sellers">(kind: K, file: File, dryRun = false) {
   const body = new FormData();
   body.append("file", file);
   return request<K extends "sales" ? SalesResult : K extends "targets" ? TargetsResult : BranchesResult>(

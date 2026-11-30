@@ -113,3 +113,12 @@ class Target(Base):
     period: Mapped[str] = mapped_column(String(7), index=True)
     line: Mapped[str] = mapped_column(String(20))  # total | pushing | must | cosmetics
     value: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+
+
+class BeautySeller(Base):
+    """Beauty (cosmetics) seller. Sales sheets carry the seller's name only, so sales link here by name."""
+    __tablename__ = "beauty_sellers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True)
+    name: Mapped[str] = mapped_column(String(150))
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)

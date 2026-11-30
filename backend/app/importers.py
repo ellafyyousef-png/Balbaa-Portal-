@@ -9,7 +9,7 @@ import pandas as pd
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
-from app.models import GLOBAL_ROLES, Area, Branch, Role, SalesImport, SalesLine, Sector, Target, User
+from app.models import GLOBAL_ROLES, Area, BeautySeller, Branch, Role, SalesImport, SalesLine, Sector, Target, User
 from app.normalize import clean_text, name_key
 from app.security import hash_password
 
@@ -173,6 +173,46 @@ def import_users(db: Session, content: bytes, uploader_id: int | None, dry_run: 
     db.rollback() if dry_run else db.commit()
     return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
             "errors": errors[:MAX_ERRORS_SHOWN]}
+
+
+# ---------- Beauty sellers sheet ----------
+
+SELLER_COLS = ["كود البائع", "اسم البائع", "كود الفرع"]
+
+
+def import_sellers(db: Session, content: bytes, dry_run: bool = False) -> dict:
+    """Create or update beauty sellers by code. Sellers missing from the sheet are left as they are."""
+    df = read_sheet(content, SELLER_COLS)
+    by_code = {b.code: b.id for b in db.scalars(select(Branch)) if b.code}
+    sellers = {x.code: x for x in db.scalars(select(BeautySeller))}
+    sales_names = {name_key(n) for n in db.scalars(select(SalesLine.seller_name).distinct()) if n}
+    created = updated = 0
+    errors, seen, no_sales = [], set(), []
+
+    for i, rec in enumerate(df.to_dict("records"), start=2):
+        code, name, branch_code = (clean_text(rec[c]) for c in SELLER_COLS)
+        code = code[:-2] if code and code.endswith(".0") else code
+        branch_code = branch_code[:-2] if branch_code and branch_code.endswith(".0") else branch_code
+        if not all([code, name, branch_code]):
+            errors.append({"row": i, "reason": "Empty required cell"}); continue
+        if code in seen:
+            errors.append({"row": i, "reason": f"Seller code {code} repeated"}); continue
+        if branch_code not in by_code:
+            errors.append({"row": i, "reason": f"Unknown branch code {branch_code}"}); continue
+        seen.add(code)
+        if sales_names and name_key(name) not in sales_names:
+            no_sales.append(name)
+        seller = sellers.get(code)
+        if seller is None:
+            db.add(BeautySeller(code=code, name=name, branch_id=by_code[branch_code]))
+            created += 1
+        elif (seller.name, seller.branch_id) != (name, by_code[branch_code]):
+            seller.name, seller.branch_id = name, by_code[branch_code]
+            updated += 1
+
+    db.rollback() if dry_run else db.commit()
+    return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
+            "errors": errors[:MAX_ERRORS_SHOWN], "no_sales": no_sales[:MAX_ERRORS_SHOWN]}
 
 
 # ---------- Targets sheet ----------

@@ -39,6 +39,11 @@ Each (branch, period) in the file replaces what was stored for it; an empty cell
 Response: `{"rows_ok": 58, "rows_bad": 0, "errors": [], "periods": ["2026-10", "2026-Q4"], "branches": 15,
 "missing": 2}` (`missing` = branches with no total target for at least one of the file's periods).
 
+## POST /admin/uploads/sellers (admin only)
+Multipart form, field `file` = beauty sellers .xlsx (كود البائع, اسم البائع, كود الفرع). Creates or updates by seller code;
+sellers missing from the sheet are left unchanged. Response like branches plus `no_sales`: names that match no seller
+name in the loaded sales (sales sheets carry names only, so a spelling difference breaks the link).
+
 ## POST /admin/uploads/sales (admin only)
 Multipart form, field `file` = ERP sales items .xlsx. Reads 16 columns only (`data/mappings/sales_items.md`).
 - Same file again (same SHA-256) → `{"status": "skipped_duplicate", "import_id": 1}`, nothing changes.

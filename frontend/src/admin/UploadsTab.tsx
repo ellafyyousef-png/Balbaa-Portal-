@@ -5,10 +5,10 @@ import type { UploadData } from "./AdminPanel";
 import { day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
 import { AdminText, Kind, adminText } from "./text";
 
-type Master = "branches" | "users";
+type Master = "branches" | "users" | "sellers";
 type Wired = "sales" | "targets" | Master;
 const KINDS: Kind[] = ["sales", "branches", "targets", "users", "sellers"];
-const WIRED: Kind[] = ["sales", "branches", "targets", "users"];
+const WIRED: Kind[] = KINDS;
 const STEP_MS = 550; // design: one reading step every 550 ms
 
 type Result = { kind: "sales"; data: SalesResult } | { kind: "targets"; data: TargetsResult } | { kind: Master; data: BranchesResult };
@@ -247,6 +247,11 @@ function Preview({ t, lang, file, result, importing, onImport, onCancel }: {
       [t.pv.changed, fmtN(lang, r.updated)],
     ];
     if (result.kind === "users") notes.push({ cls: "ok", mark: "✓", text: t.usersNote });
+    if (result.kind === "sellers") {
+      const ns = r.no_sales ?? [];
+      if (r.rows_bad === 0) notes.push({ cls: "ok", mark: "✓", text: t.okSellers });
+      if (ns.length) notes.push({ cls: "warn", mark: "!", text: t.warnNoSales(fmtN(lang, ns.length), ns.join(sep)) });
+    }
     bad = { n: r.rows_bad, errors: r.errors };
   }
 
