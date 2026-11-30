@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.importers import MIN_PASSWORD, SCOPE_LEVEL
-from app.models import Area, Branch, Role, SalesImport, Sector, User
+from app.models import Area, Branch, Decision, Role, SalesImport, Sector, User
 from app.routers.admin import require_admin
 from app.security import hash_password
 
@@ -134,6 +134,9 @@ def delete_account(code: str, db: Session = Depends(get_db), admin: User = Depen
     u = _get(db, code)
     if u.id == admin.id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "You can't delete your own account")
+    # Decisions are the decision engine's training data, so an account that has them is switched off instead.
+    if db.scalar(select(Decision.id).where(Decision.user_id == u.id).limit(1)) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This account has recorded decisions; switch it off instead")
     # Upload history keeps the file, just not who uploaded it.
     db.execute(update(SalesImport).where(SalesImport.imported_by_id == u.id).values(imported_by_id=None))
     db.delete(u)

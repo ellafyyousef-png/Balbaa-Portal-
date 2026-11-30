@@ -57,6 +57,7 @@ export default function UsersTab({ lang, user, toast }: { lang: Lang; user: Me; 
     setBusy(true);
     try { await fn(); } catch (e) {
       if (e instanceof ApiError && e.status === 409 && modal?.kind === "user") setModal({ ...modal, tried: true, codeTaken: true });
+      else if (e instanceof ApiError && e.status === 409 && modal?.kind === "del") { toast(t.hasDecisions); setModal(null); }
       else toast(t.saveFailed);
     } finally { setBusy(false); }
   };

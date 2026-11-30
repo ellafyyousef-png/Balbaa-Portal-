@@ -54,3 +54,13 @@ def test_scope_required_and_self_protected(client, make_user):
     assert client.post("/admin/accounts", json=bad, headers=h).status_code == 422
     assert client.patch("/admin/accounts/9000", json={"name": "Me", "role": "owner"}, headers=h).status_code == 422
     assert client.delete("/admin/accounts/9000", headers=h).status_code == 422
+
+
+def test_account_with_decisions_is_kept(client, make_user, db):
+    import datetime as dt
+    from app.models import Decision
+    h = _admin(client, make_user)
+    u = make_user("12", Role.branch_manager, branch_id=1)
+    db.add(Decision(user_id=u.id, branch_id=1, action="custom", decided_on=dt.date(2026, 11, 1)))
+    db.commit()
+    assert client.delete("/admin/accounts/12", headers=h).status_code == 409

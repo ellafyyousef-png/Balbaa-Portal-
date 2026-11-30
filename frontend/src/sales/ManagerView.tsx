@@ -1,7 +1,7 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LineKey, Me, Overview, salesOverview } from "../api";
+import { Decision, LineKey, Me, Overview, Rec, myDecisions, recommend, recordDecision, salesOverview, undoDecision } from "../api";
 import { Lang, T } from "../i18n";
 import { day, headerDate, iso, throughDate } from "../admin/format";
 import { salesText } from "./text";
@@ -57,6 +57,13 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   });
   const savePrio = (v: typeof prio) => { setPrio(v); try { localStorage.setItem(prioKey, JSON.stringify(v)); } catch { /* storage off */ } };
   const [adding, setAdding] = useState(false);
+  // decision engine: recommended actions (null = not available, fall back to the design's rules) and today's decisions
+  const [recs, setRecs] = useState<{ items: Rec[]; learned: number } | null>(null);
+  const [decs, setDecs] = useState<Decision[]>([]);
+  useEffect(() => {
+    recommend().then((r) => setRecs({ items: r.items, learned: r.learned_from })).catch(() => setRecs(null));
+    myDecisions().then(setDecs).catch(() => setDecs([]));
+  }, []);
   const [draft, setDraft] = useState("");
   const openList = () => { setDrawer(true); setPicked(null); };
   const openBranch = (id: number) => { setDrawer(true); setPicked(id); };
@@ -316,10 +323,35 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     : byPace.slice(0, 2).filter((x) => x.m.pace < 100).map((x) => ({ id: "call-" + x.b.id, title: t.taskCall(x.b.name), sub: t.taskCallSub(fmt(x.m.perDay), unit, t.perWords[q ? 1 : 0]), tag: t.tagToday, kind: 0 }));
   if (!isBranch && weakest && weakest.m.pace < 100) auto.push({ id: "line-" + weakest.ln, title: t.taskLine(t.lines[weakest.ln]), sub: t.taskLineSub(pct(weakest.m.pace)), tag: t.tagToday, kind: 0 });
   if (GLOBAL.includes(user.role) && rows.some((b) => b.lines!.total.target === null)) auto.push({ id: "review", title: t.taskReview, sub: t.taskReviewSub, tag: t.tagLater, kind: 1 });
-  const tasks = auto.concat(prio.mine.map((m, i) => ({ id: "mine-" + i, title: m, sub: t.tagMine, tag: t.tagMine, kind: 2 })));
-  const doneN = tasks.filter((k) => prio.done[k.id]).length;
+  // engine tasks replace the rule-based ones when the server has recommendations; ticking one records the decision
+  const engine = recs && recs.items.length > 0;
+  const decOf = (r: Rec) => decs.find((d) => d.branch_id === r.branch_id && d.line === r.line && d.action === r.action);
+  const recTasks: (Task & { rec: Rec })[] = engine ? recs!.items.map((r) => ({
+    id: `e-${r.branch_id}-${r.line}-${r.action}`, rec: r, tag: t.tagToday, kind: 0,
+    title: (t.act[r.action] ?? t.act.call_manager)(r.branch, t.lines[r.line]),
+    sub: t.recSub(t.lines[r.line], pct(r.pace), iso(lang, (r.expected_uplift * 100).toFixed(1) + "%"))
+      + (r.basis === "rule" ? t.recRule : t.recLearned(iso(lang, String(r.evidence)))),
+  })) : [];
+  const customs = decs.filter((d) => d.action === "custom");
+  type TaskX = Task & { rec?: Rec; dec?: Decision };
+  const tasks: TaskX[] = (engine ? (recTasks as TaskX[]).concat(auto.filter((k) => k.kind === 1)) : (auto as TaskX[]))
+    .concat(customs.map((d) => ({ id: "c-" + d.id, title: d.note ?? "", sub: t.tagMine, tag: t.tagMine, kind: 2, dec: d })))
+    .concat(prio.mine.map((m, i) => ({ id: "mine-" + i, title: m, sub: t.tagMine, tag: t.tagMine, kind: 2 })));
+  const isDone = (k: (typeof tasks)[number]) => (k.rec ? !!decOf(k.rec) : !!prio.done[k.id]);
+  const doneN = tasks.filter(isDone).length;
+  const toggle = (k: (typeof tasks)[number]) => {
+    if (!k.rec) { savePrio({ ...prio, done: { ...prio.done, [k.id]: !prio.done[k.id] } }); return; }
+    const d = decOf(k.rec);
+    (d ? undoDecision(d.id).then(() => setDecs((xs) => xs.filter((x) => x.id !== d.id)))
+      : recordDecision({ action: k.rec.action, branch_id: k.rec.branch_id, line: k.rec.line }).then((n) => setDecs((xs) => xs.concat([n]))))
+      .catch(() => showToast(t.saveFailed));
+  };
   const tagStyles = [{ background: "#FDECEA", color: "#B42318" }, { background: "#EFEAFB", color: "#5B3FA6" }, { background: "#ECEBF1", color: "#55555F" }];
-  const saveTask = () => { const v = draft.trim(); if (!v) return; savePrio({ ...prio, mine: prio.mine.concat([v]) }); setDraft(""); setAdding(false); showToast(t.taskAdded); };
+  const saveTask = () => {
+    const v = draft.trim(); if (!v) return;
+    recordDecision({ action: "custom", note: v }).then((n) => { setDecs((xs) => xs.concat([n])); setDraft(""); setAdding(false); showToast(t.taskAdded); })
+      .catch(() => showToast(t.saveFailed));
+  };
   const prioCard = (
     <section className="card sv-card sv-prio">
       <div className="sv-between sv-prio-h">
@@ -337,10 +369,10 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
       )}
       <div style={{ display: "flex", flexDirection: "column" }}>
         {tasks.map((k) => {
-          const done = !!prio.done[k.id];
+          const done = isDone(k);
           return (
             <label key={k.id} className="sv-task">
-              <input type="checkbox" checked={done} onChange={() => savePrio({ ...prio, done: { ...prio.done, [k.id]: !done } })} />
+              <input type="checkbox" checked={done} onChange={() => toggle(k)} />
               <span className="tx"><span className={done ? "dn" : ""}>{k.title}</span><small>{k.sub}</small></span>
               <span className="tg" style={tagStyles[k.kind]}>{k.tag}</span>
             </label>
