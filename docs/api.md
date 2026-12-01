@@ -159,3 +159,10 @@ Which sales lines count toward each target line. `pushing` and `must` match the 
 ## Admin › Settings › Daily upload deadline: `/admin/settings/upload-deadline` (admin only)
 - `GET` → `{"hour": 12, "default": 12}`. `PUT` body `{"hour": 0..23}` → same shape (422 outside 0–23). Logged as kind `deadline`.
 - The screen compares it with the browser's local hour: before it, a missing file for today is "due"; after it, it is an issue (Overview + Daily upload tab badge).
+
+## GET /beauty/overview?period=month|quarter (admin, owner, top management, beauty manager, beauty supervisor)
+The beauty screen. Lines: `cosmetics` and `must` (pieces), counted by the admin's line rules. Advisors = the beauty sellers sheet, matched to sales lines by seller name. The beauty supervisor sees their area; the others see every branch. Other roles get 403.
+- `branches[]`: id, name, area_id, area, sector_id, sector, `lines.{cosmetics,must}` = `{sales, target, month_sales, last_same_days, advisors}` (advisors = the part sold by beauty advisors in the period), and `kpi` = cosmetics sale lines only: `inv` (invoices), `items` (lines), `ksales`, and the same for advisors as `a_inv`, `a_items`, `a_ksales`. AVT = ksales/inv, NOI/T = items/inv, RSP = ksales/items.
+- `daily[]`: date, `cosmetics`, `must`, `a_cosmetics`, `a_must`.
+- `advisors[]`: code, name, branch_id, `lines.{cosmetics,must}`, inv, items, ksales; one row per branch the advisor sold in, plus registered advisors of the scope with no sales yet (zeros). Sorted by cosmetics sales.
+- `through`, `period`, `month` as in `/sales/overview`.
