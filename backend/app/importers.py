@@ -101,7 +101,7 @@ SCOPE_LEVEL = {
     Role.sector_manager: "sector", Role.area_manager: "area", Role.supervisor: "area",
     Role.branch_manager: "branch",
 }
-MIN_PASSWORD = 4
+MIN_PASSWORD = 8  # design: at least 8 characters (owner, 2026-12-01)
 
 
 def import_users(db: Session, content: bytes, uploader_id: int | None, dry_run: bool = False) -> dict:
