@@ -236,3 +236,27 @@ export type Deadline = { hour: number; default: number };
 export const getDeadline = () => request<Deadline>("/admin/settings/upload-deadline");
 export const saveDeadline = (hour: number) =>
   request<Deadline>("/admin/settings/upload-deadline", { method: "PUT", body: JSON.stringify({ hour }) });
+
+// ---------- Daily upload › Templates and the sample file (docs/api.md: /admin/uploads/templates, /sample/sales)
+async function fetchFile(path: string): Promise<Blob> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError(0);
+  }
+  if (!res.ok) throw new ApiError(res.status);
+  return res.blob();
+}
+
+export async function downloadTemplate(kind: string, fileName: string) {
+  const url = URL.createObjectURL(await fetchFile(`/admin/uploads/templates/${kind}`));
+  const a = document.createElement("a");
+  a.href = url; a.download = fileName; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function sampleSalesFile(): Promise<File> {
+  return new File([await fetchFile("/admin/uploads/sample/sales")], "sample_sales.xlsx");
+}

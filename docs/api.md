@@ -71,6 +71,12 @@ Sales files imported, newest first:
 Takes a sales file out and puts back the days it replaced. → `{"status": "undone", "rows_removed", "rows_restored"}`. 409 if a newer file replaced some of its days, or it was undone already. The same file can be imported again afterwards. Logged as kind `undo`.
 History rows now carry `status` (`imported` | `replaced` | `undone`) and `can_undo`. Files imported before migration 0008 can't be undone (their replaced lines weren't kept).
 
+## GET /admin/uploads/templates/{kind} (admin only)
+`kind` = sales | branches | users | targets | sellers. A blank .xlsx with the headers the upload reads (404 for another kind). The targets template uses `Cosmetics`; the older `الكوزمتكس` header is still read.
+
+## GET /admin/uploads/sample/sales (admin only)
+A small sales file for yesterday, 5 lines for each of the first 3 branches. The screen only previews it (`dry_run=true`) and never imports it.
+
 ## GET /admin/uploads/days?end=2026-10-14&days=14 (admin only)
 How many branches have sales loaded on each day up to `end` (default today), oldest first:
 `{"total_branches": 15, "days": [{"date": "2026-10-01", "branches_loaded": 15}, ...]}`

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, BranchesResult, TargetsResult, DaysResult, ImportRow, undoUpload, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
+import { ApiError, BranchesResult, TargetsResult, DaysResult, downloadTemplate, ImportRow, sampleSalesFile, undoUpload, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
 import { clock, day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
@@ -9,13 +9,14 @@ type Master = "branches" | "users" | "sellers";
 type Wired = "sales" | "targets" | Master;
 const KINDS: Kind[] = ["sales", "branches", "targets", "users", "sellers"];
 const WIRED: Kind[] = KINDS;
+const TEMPLATE_FILES: Record<Kind, string> = { sales: "sales_template.xlsx", branches: "branches_template.xlsx", targets: "targets_template.xlsx", users: "users_template.xlsx", sellers: "beauty_sellers_template.xlsx" };
 const STEP_MS = 550; // design: one reading step every 550 ms
 
 type Result = { kind: "sales"; data: SalesResult } | { kind: "targets"; data: TargetsResult } | { kind: Master; data: BranchesResult };
 type Up =
   | { stage: "idle" }
-  | { stage: "reading"; file: File; kind: Wired; step: number }
-  | { stage: "preview"; file: File; kind: Wired; result: Result; importing: boolean }
+  | { stage: "reading"; file: File; kind: Wired; step: number; sample?: boolean }
+  | { stage: "preview"; file: File; kind: Wired; result: Result; importing: boolean; sample?: boolean }
   | { stage: "done"; file: File; kind: Wired };
 
 function errorText(t: AdminText, e: unknown): string {
@@ -39,16 +40,18 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
   const pending = useRef<{ ok: true; result: Result } | { ok: false } | null>(null);
   const run = useRef(0);
 
-  const start = (file: File | undefined) => {
+  // sample: the "Try a sample file" sales file. It is only previewed, never imported.
+  const start = (file: File | undefined, sample = false) => {
     setDrag(false);
     if (!file) return;
     setError(null);
     if (!file.name.toLowerCase().endsWith(".xlsx")) { setError(t.eType); return; }
     const id = ++run.current;
+    const k: Wired = sample ? "sales" : kind;
     pending.current = null;
-    setUp({ stage: "reading", file, kind, step: 0 });
-    uploadSheet(kind, file, true)
-      .then((d) => { if (run.current === id) pending.current = { ok: true, result: { kind, data: d } as Result }; })
+    setUp({ stage: "reading", file, kind: k, step: 0, sample });
+    uploadSheet(k, file, true)
+      .then((d) => { if (run.current === id) pending.current = { ok: true, result: { kind: k, data: d } as Result }; })
       .catch((e) => {
         if (run.current !== id) return;
         pending.current = { ok: false };
@@ -66,11 +69,19 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
         const p = pending.current;
         if (!p) return u;
         if (!p.ok) return { stage: "idle" };
-        return { stage: "preview", file: u.file, kind: u.kind, result: p.result, importing: false };
+        return { stage: "preview", file: u.file, kind: u.kind, result: p.result, importing: false, sample: u.sample };
       });
     }, STEP_MS);
     return () => window.clearInterval(timer);
   }, [up.stage]);
+
+  const trySample = async () => {
+    setError(null);
+    try { start(await sampleSalesFile(), true); } catch (e) { setError(errorText(t, e)); }
+  };
+  const template = async (k: Kind) => {
+    try { await downloadTemplate(k, TEMPLATE_FILES[k]); toast(t.tplToast(t.kinds[k])); } catch { toast(t.tplFailed); }
+  };
 
   const cancel = () => { run.current++; pending.current = null; setError(null); setUp({ stage: "idle" }); };
 
@@ -146,6 +157,13 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
                   aria-label={t.kinds[kind] + " · " + t.accept}
                   onChange={(e) => { start(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
+              <div className="tpl-row">
+                <button type="button" className="b-primary b-dark" onClick={trySample}>{t.sample}</button>
+                <span className="muted" id="tpl-l">{t.templates}:</span>
+                {KINDS.map((k) => (
+                  <button key={k} type="button" className="b-undo" aria-describedby="tpl-l" onClick={() => template(k)}>{t.kinds[k]}</button>
+                ))}
+              </div>
             </>
           )}
 
@@ -167,7 +185,7 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
           )}
 
           {up.stage === "preview" && (
-            <Preview t={t} lang={lang} file={up.file} result={up.result} importing={up.importing} onImport={doImport} onCancel={cancel} />
+            <Preview t={t} lang={lang} file={up.file} result={up.result} importing={up.importing} sample={!!up.sample} onImport={doImport} onCancel={cancel} />
           )}
 
           {up.stage === "done" && (
@@ -201,8 +219,8 @@ function BadRows({ t, lang, bad, errors }: { t: AdminText; lang: Lang; bad: numb
   );
 }
 
-function Preview({ t, lang, file, result, importing, onImport, onCancel }: {
-  t: AdminText; lang: Lang; file: File; result: Result; importing: boolean; onImport: () => void; onCancel: () => void;
+function Preview({ t, lang, file, result, importing, sample, onImport, onCancel }: {
+  t: AdminText; lang: Lang; file: File; result: Result; importing: boolean; sample: boolean; onImport: () => void; onCancel: () => void;
 }) {
   const sep = lang === "ar" ? "، " : ", ";
   let stats: [string, string][] = [];
@@ -269,14 +287,15 @@ function Preview({ t, lang, file, result, importing, onImport, onCancel }: {
       {dup && <div className="pv-note warn" role="status"><b aria-hidden="true">!</b><span>{t.dup}</span></div>}
       {notes.map((n, i) => <div key={i} className={"pv-note " + n.cls}><b aria-hidden="true">{n.mark}</b><span>{n.text}</span></div>)}
       <BadRows t={t} lang={lang} bad={bad.n} errors={bad.errors} />
+      {sample && <div className="pv-note ok" role="status"><b aria-hidden="true">i</b><span>{t.sampleNote}</span></div>}
       <div className="actions">
-        {!dup && (
+        {!dup && !sample && (
           <button type="button" className="b-primary b-dark" onClick={onImport} disabled={importing}>
             {importing && <span className="spin" aria-hidden="true" />}
             {t.importBtn}
           </button>
         )}
-        <button type="button" className="b-second" onClick={onCancel} disabled={importing}>{t.cancel}</button>
+        <button type="button" className="b-second" onClick={onCancel} disabled={importing}>{sample ? t.close : t.cancel}</button>
       </div>
     </div>
   );

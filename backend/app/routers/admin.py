@@ -1,6 +1,6 @@
 import datetime as dt
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ from app.deps import get_current_user
 from app.importers import (SheetError, import_branches, import_sales, import_sellers, import_targets, import_users,
                            undo_sales_import)
 from app.audit import log
+from app.templates import FILE_NAMES, sample_sales, template
 from app.models import Branch, Role, SalesImport, SalesLine, User
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -123,6 +124,24 @@ def undo_upload(import_id: int, db: Session = Depends(get_db), admin: User = Dep
     back = undo_sales_import(db, imp)
     log(db, admin, "undo", imp.file_name)
     return {"status": "undone", "rows_removed": present, "rows_restored": back}
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@router.get("/templates/{kind}")
+def upload_template(kind: str, _: User = Depends(require_admin)) -> Response:
+    """A blank sheet with the headers the upload expects."""
+    if kind not in FILE_NAMES:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown template")
+    return Response(template(kind), media_type=XLSX,
+                    headers={"Content-Disposition": f'attachment; filename="{FILE_NAMES[kind]}"'})
+
+
+@router.get("/sample/sales")
+def upload_sample(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> Response:
+    """A small sales file to try the preview with (never imported by the screen)."""
+    return Response(sample_sales(db), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="sample_sales.xlsx"'})
 
 
 @router.get("/days")

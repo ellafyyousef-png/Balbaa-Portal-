@@ -180,3 +180,5 @@
 /* ---------- toast */
 .toast { position: fixed; bottom: 24px; inset-inline-start: 50%; z-index: 50; padding: 12px 18px; border-radius: 14px; background: #16161A; color: #FFFFFF; font-size: 14px; box-shadow: 0 12px 30px rgba(22,22,40,.25); }
 .adm .b-undo { min-height: 34px; padding: 0 10px; border: 1px solid #E6E5EC; border-radius: 10px; background: #FFFFFF; font-size: 12px; cursor: pointer; }
+.adm .tpl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.adm .tpl-row .muted { font-size: 12px; }
