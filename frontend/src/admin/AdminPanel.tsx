@@ -8,6 +8,8 @@ import UsersTab from "./UsersTab";
 import BranchesTab from "./BranchesTab";
 import TargetsTab from "./TargetsTab";
 import OverviewTab from "./OverviewTab";
+import SettingsView from "./SettingsView";
+import { settingsText } from "./settingsText";
 import "./admin.css";
 
 // Sidebar icons, from the design's ICONS array (Overview, Branches, Beauty, Stock, Reports, Admin panel, Settings).
@@ -21,6 +23,7 @@ const ICONS = [
   "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4",
 ];
 const ADMIN_NAV = 5;
+const SETTINGS_NAV = 6;
 const TAB_KEYS = ["overview", "uploads", "users", "branches", "targets"] as const;
 type Tab = (typeof TAB_KEYS)[number];
 // Shield icon from the design's Overview "data health" card, reused for the coming-soon tabs.
@@ -41,6 +44,8 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   const t = adminText(lang);
   const ar = lang === "ar";
   const [tab, setTab] = useState<Tab>("overview");
+  const [nav, setNav] = useState(ADMIN_NAV);
+  const settings = nav === SETTINGS_NAV;
   const [data, setData] = useState<UploadData>({ history: null, days: null, loading: true, failed: false });
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -87,11 +92,11 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
             {t.nav.map((label, i) => (
               <div key={i} style={{ position: "relative" }}>
                 {i === ADMIN_NAV && <p className="side-sep">{t.manage}</p>}
-                <button type="button" className="hz" aria-current={i === ADMIN_NAV ? "page" : undefined}
-                  onClick={i === ADMIN_NAV ? undefined : () => showToast(t.soonToast)}>
+                <button type="button" className="hz" aria-current={i === nav ? "page" : undefined}
+                  onClick={i >= ADMIN_NAV ? () => setNav(i) : () => showToast(t.soonToast)}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
                   <span>{label}</span>
-                  {i !== ADMIN_NAV && <small>{t.soon}</small>}
+                  {i < ADMIN_NAV && <small>{t.soon}</small>}
                 </button>
               </div>
             ))}
@@ -114,7 +119,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           <header className="adm-head">
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="date">{headerDate(lang, new Date())}</span>
-              <h1>{t.title}</h1>
+              <h1>{settings ? settingsText(lang).title : t.title}</h1>
             </div>
             <div className="head-actions">
               <div role="group" aria-label={t.langL}>
@@ -131,6 +136,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
             </div>
           </header>
 
+          {settings ? <SettingsView lang={lang} toast={showToast} /> : <>
           <div role="tablist" aria-label={t.tabsL} className="tabs">
             {t.tabs.map((label, i) => {
               const k = TAB_KEYS[i];
@@ -163,6 +169,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
               <span className="up-d">{t.soonToast}</span>
             </section>
           )}
+          </>}
         </main>
       </div>
       {toast && (

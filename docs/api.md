@@ -18,6 +18,9 @@ Errors: 401 missing/invalid/expired token or inactive user.
 Roles: `admin`, `top_management`, `owner` (all branches), `sector_manager`, `area_manager`,
 `branch_manager`, `cosmetics_manager`, `supervisor` (scope from branch_id > area_id > sector_id).
 
+## PUT /auth/password (any signed-in user)
+Body `{"current": "...", "new": "..."}`. 204 on success. 403 if `current` is wrong (also for a "view as" token), 422 if `new` is shorter than 8 characters. Logged in the change log as kind `mypw`.
+
 ## POST /admin/uploads/branches (admin only)
 Multipart form, field `file` = branches .xlsx (columns in `data/mappings/admin_sheets.md`).
 Creates or updates sectors, areas and branches. A branch is matched by code first, then by name.

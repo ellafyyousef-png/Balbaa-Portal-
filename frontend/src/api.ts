@@ -211,3 +211,7 @@ export type LogRow = { at: string; by: string | null; kind: string; subject: str
 export const getChangeLog = (limit = 12) => request<LogRow[]>(`/admin/structure/log?limit=${limit}`);
 export const viewAsToken = (code: string) =>
   request<{ access_token: string }>(`/admin/accounts/${code}/view-as`, { method: "POST" });
+
+// ---------- Settings › My account (docs/api.md: PUT /auth/password)
+export const changeOwnPassword = (current: string, next: string) =>
+  request<void>("/auth/password", { method: "PUT", body: JSON.stringify({ current, new: next }) });
