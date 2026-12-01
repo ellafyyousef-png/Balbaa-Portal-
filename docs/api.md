@@ -139,3 +139,9 @@ Recent admin changes, newest first: `at`, `by` (admin name), `kind` (`upload` | 
 Returns `{access_token}`: a 1-hour, read-only token for that user, so the admin sees the portal exactly as they do.
 Any non-GET request with it gets 403, and it stops working if the admin is switched off. 422 for admins, switched-off
 accounts and accounts with an issue (no scope / no password).
+
+## Admin › Settings › Line rules: `/admin/settings/line-rules` (admin only)
+Which sales lines count toward each target line. `pushing` and `must` match the department column (القسم), `cosmetics` the category column (فئة التصنيف); exact match, case and outer spaces ignored.
+- `GET` → `{"rules": {"pushing": [...], "must": [...], "cosmetics": [...]}, "defaults": {...}, "columns": {"pushing": "department", ...}, "seen": {"department": [{"name", "rows"}], "category": [...]}}`. `seen` = values in the last ~3 months of sales, most rows first (max 60).
+- `PUT` body `{"pushing": [...], "must": [...], "cosmetics": [...]}` → same as GET. Names are trimmed and de-duplicated; each line needs 1–40 names (422 otherwise). Logged as kind `rules`, subject = the lines that changed.
+- The sales overview and decisions use the saved rules (each process re-reads them at most once a minute).

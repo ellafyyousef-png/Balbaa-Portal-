@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app import line_rules
 from app.db import Base, get_db
 from app.main import app
 from app.models import Area, Branch, Role, Sector, User
@@ -20,6 +21,7 @@ def db():
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(engine)
+    line_rules.reset_cache()
     session = sessionmaker(bind=engine, expire_on_commit=False)()
 
     # Sector 1 -> Area 1 (branches 1, 2) + Area 2 (branch 3); Sector 2 -> Area 3 (branch 4)

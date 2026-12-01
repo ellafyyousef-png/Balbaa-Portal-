@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session
 
+from app import line_rules
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import Area, Branch, SalesLine, Sector, Target, User
@@ -22,23 +23,20 @@ def _is(col, *names: str):
     return func.lower(func.trim(col)).in_([n.lower() for n in names])
 
 
-# How each target line is counted from sales lines (owner, 2026-11-30):
-# pushing = القسم "pushing list"; must = القسم "cosmo must sales" (in pieces);
-# cosmetics = فئة التصنيف one of medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
-COSMETIC_CATEGORIES = ("medical cosmetics", "صبغات", "برفان", "مستحضرات تجميل", "مستلزمات اطفال", "مستلزمات أطفال")
-LINE_FILTER = {
-    "total": None,
-    "pushing": _is(SalesLine.department, "pushing list"),
-    "must": _is(SalesLine.department, "cosmo must sales", "cosmo must sale"),
-    "cosmetics": _is(SalesLine.category, *COSMETIC_CATEGORIES),
-}
+def _filter(line: str):
+    """The condition for one line, from the admin's line rules (app/line_rules.py). None = every sales line."""
+    if line == "total":
+        return None
+    return _is(getattr(SalesLine, line_rules.COLUMN[line]), *line_rules.current()[line])
+
+
 # "Cosmo must sale" targets are in pieces, the others in EGP.
 LINE_VALUE = {"must": SalesLine.quantity}
 
 
 def _amount(line: str):
     value = LINE_VALUE.get(line, SalesLine.net_amount)
-    cond = LINE_FILTER[line]
+    cond = _filter(line)
     return func.coalesce(func.sum(value if cond is None else case((cond, value), else_=0)), 0)
 
 
@@ -115,6 +113,7 @@ def overview(
     user: User = Depends(get_current_user),
 ) -> dict:
     """Everything the manager screen needs for one period. Sales up to the newest loaded day in the user's scope."""
+    line_rules.refresh(db)
     ids = allowed_branch_ids(db, user)
     if not ids:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No branches in your scope")

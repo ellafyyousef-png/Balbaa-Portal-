@@ -26,7 +26,7 @@ const TX = {
     kinds: { sales: "sales", branches: "branch list", users: "users", targets: "targets", sellers: "beauty sellers" } as Record<string, string>,
     lg: {
       upload: (f: string, k: string) => `Imported ${f} (${k})`, undo: (f: string) => `Undid ${f}`, add: (n: string) => `Added the account ${n}`, edit: (n: string) => `Edited ${n}`,
-      pw: (n: string) => `Set a new password for ${n}`, mypw: (n: string) => `${n} changed their own password`, del: (n: string) => `Deleted the account ${n}`, on: (n: string) => `Allowed ${n} to sign in`,
+      pw: (n: string) => `Set a new password for ${n}`, mypw: (n: string) => `${n} changed their own password`, rules: () => "Changed the line rules", del: (n: string) => `Deleted the account ${n}`, on: (n: string) => `Allowed ${n} to sign in`,
       off: (n: string) => `Stopped ${n} from signing in`, addB: (n: string) => `Added the branch ${n}`, editB: (n: string) => `Edited the branch ${n}`,
       move: (b: string, t: string) => `Moved ${b} to ${t} (all history)`,
     } as Record<string, (a: string, b: string) => string>,
@@ -49,7 +49,7 @@ const TX = {
     kinds: { sales: "مبيعات", branches: "قائمة الفروع", users: "المستخدمون", targets: "التارجت", sellers: "بائعو التجميل" } as Record<string, string>,
     lg: {
       upload: (f: string, k: string) => `استيراد ${f} (${k})`, undo: (f: string) => `تراجع عن ${f}`, add: (n: string) => `إضافة حساب ${n}`, edit: (n: string) => `تعديل ${n}`,
-      pw: (n: string) => `تعيين كلمة مرور جديدة لـ ${n}`, mypw: (n: string) => `${n} غيّر كلمة المرور الخاصة به`, del: (n: string) => `حذف حساب ${n}`, on: (n: string) => `السماح لـ ${n} بالدخول`,
+      pw: (n: string) => `تعيين كلمة مرور جديدة لـ ${n}`, mypw: (n: string) => `${n} غيّر كلمة المرور الخاصة به`, rules: () => "تعديل قواعد البنود", del: (n: string) => `حذف حساب ${n}`, on: (n: string) => `السماح لـ ${n} بالدخول`,
       off: (n: string) => `إيقاف دخول ${n}`, addB: (n: string) => `إضافة فرع ${n}`, editB: (n: string) => `تعديل فرع ${n}`,
       move: (b: string, t: string) => `نقل ${b} إلى ${t} (كل السجل)`,
     } as Record<string, (a: string, b: string) => string>,

@@ -155,3 +155,23 @@
 .ov-lt { flex: 1; line-height: 1.6; }
 .ov-la { font-size: 12px; color: #6E6E7A; white-space: nowrap; }
 .ov-le { margin: 0; font-size: 13px; color: #6E6E7A; }
+
+/* Settings › Line rules */
+.adm .rl-card { flex: 1.4 1 560px; }
+.adm .rl-line { display: flex; flex-direction: column; gap: 10px; padding: 16px 0 4px; border-top: 1px solid #ECEBF1; }
+.adm .rl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.adm .rl-head b { font-size: 15px; font-weight: 500; }
+.adm .rl-head span { font-size: 12px; color: #6E6E7A; }
+.adm .rl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm .rl-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 99px; background: #E4F4E6; color: #1F5C30; font-size: 13px; }
+.adm[dir="rtl"] .rl-chip { padding: 6px 12px 6px 6px; }
+.adm .rl-chip small { font-size: 11px; color: #2F7D43; }
+.adm .rl-chip.off { background: #FFF1DB; color: #6B4100; }
+.adm .rl-chip.off small { color: #8A5300; }
+.adm .rl-chip button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(255,255,255,.7); color: inherit; font-size: 15px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.adm .rl-chip button:hover { background: #FFFFFF; }
+.adm .rl-add { display: flex; flex-direction: row; gap: 8px; max-width: 460px; }
+.adm .rl-add input { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid #E6E5EC; border-radius: 12px; font: inherit; font-size: 14px; background: #FFFFFF; }
+.adm .rl-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 6px; }
+.adm .rl-dirty { font-size: 12px; color: #8A5300; }
+.adm .b-second[disabled], .adm .b-primary[disabled] { opacity: .5; }

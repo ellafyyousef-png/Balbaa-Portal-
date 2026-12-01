@@ -215,3 +215,14 @@ export const viewAsToken = (code: string) =>
 // ---------- Settings › My account (docs/api.md: PUT /auth/password)
 export const changeOwnPassword = (current: string, next: string) =>
   request<void>("/auth/password", { method: "PUT", body: JSON.stringify({ current, new: next }) });
+
+// ---------- Settings › Line rules (docs/api.md: /admin/settings/line-rules)
+export type RuleLine = "pushing" | "must" | "cosmetics";
+export type LineRules = Record<RuleLine, string[]>;
+export type LineRulesResult = {
+  rules: LineRules; defaults: LineRules; columns: Record<RuleLine, "department" | "category">;
+  seen: Record<"department" | "category", { name: string; rows: number }[]>;
+};
+export const getLineRules = () => request<LineRulesResult>("/admin/settings/line-rules");
+export const saveLineRules = (rules: LineRules) =>
+  request<LineRulesResult>("/admin/settings/line-rules", { method: "PUT", body: JSON.stringify(rules) });

@@ -2,11 +2,12 @@ import { FormEvent, useState } from "react";
 import { ApiError, changeOwnPassword } from "../api";
 import { Lang } from "../i18n";
 import { settingsText } from "./settingsText";
+import LineRulesCard from "./LineRulesCard";
 import "./users.css";
 
 const MIN_PW = 8; // backend MIN_PASSWORD
 
-/** Settings page: the signed-in admin's own password. */
+/** Settings page: the signed-in admin's own password, and the line rules. */
 export default function SettingsView({ lang, toast }: { lang: Lang; toast: (m: string) => void }) {
   const t = settingsText(lang);
   const empty = { cur: "", pw: "", pw2: "", tried: false, err: "" };
@@ -33,7 +34,7 @@ export default function SettingsView({ lang, toast }: { lang: Lang; toast: (m: s
 
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 22 }}>
-      <form className="card up" style={{ flex: "1 1 520px", maxWidth: 640 }} onSubmit={save} noValidate>
+      <form className="card up" style={{ flex: "1 1 420px", alignSelf: "flex-start" }} onSubmit={save} noValidate>
         <span className="eyebrow">{t.meL}</span>
         <span className="card-t">{t.meT}</span>
         <span className="up-d">{t.meD}</span>
@@ -49,6 +50,7 @@ export default function SettingsView({ lang, toast }: { lang: Lang; toast: (m: s
           <span className="up-d" style={{ fontSize: 12 }}>{t.lost}</span>
         </div>
       </form>
+      <LineRulesCard lang={lang} toast={toast} />
     </div>
   );
 }
