@@ -68,3 +68,14 @@ def test_overview_counts(client, make_user, db):
     assert r["through"] == "2026-11-06" and r["users_with_issues"] == 1 and r["no_target"] == 3 and r["unlisted"] == 1
     assert r["periods"][0] == {"period": "2026-11", "days_loaded": 2, "days": 30}
     assert r["periods"][-1] == {"period": "2026-Q4", "days_loaded": 3, "days": 92}
+
+
+def test_change_log(client, make_user):
+    h = _admin(client, make_user)
+    client.post("/admin/accounts", json={"code": "77", "name": "Nour", "role": "owner", "password": "pass1234"}, headers=h)
+    client.patch("/admin/accounts/77", json={"name": "Nour", "role": "owner", "active": False}, headers=h)
+    bid = client.post("/admin/structure/branches", json={"code": "9", "name": "B9", "area_id": 1}, headers=h).json()["id"]
+    client.post(f"/admin/structure/branches/{bid}/move", json={"area_id": 3}, headers=h)
+    rows = client.get("/admin/structure/log", headers=h).json()
+    assert [(r["kind"], r["subject"]) for r in rows] == [("move", "B9"), ("addB", "B9"), ("off", "Nour"), ("add", "Nour")]
+    assert rows[0]["detail"] == "S2 · A3" and rows[0]["by"] == "User 9000"

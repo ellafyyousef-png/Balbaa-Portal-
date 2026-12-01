@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.importers import MIN_PASSWORD, SCOPE_LEVEL
-from app.models import Area, Branch, Decision, Role, SalesImport, Sector, User
+from app.models import AdminLog, Area, Branch, Decision, Role, SalesImport, Sector, User
+from app.audit import log
 from app.routers.admin import require_admin
 from app.security import hash_password
 
@@ -98,7 +99,7 @@ def _get(db: Session, code: str) -> User:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def add_account(body: NewAccount, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+def add_account(body: NewAccount, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     if db.scalar(select(User).where(User.employee_code == body.code)):
         raise HTTPException(status.HTTP_409_CONFLICT, "This code is already used")
     _check_pw(body.password, required=True)
@@ -106,6 +107,7 @@ def add_account(body: NewAccount, db: Session = Depends(get_db), _: User = Depen
     _apply(db, u, body)
     db.add(u)
     db.commit()
+    log(db, admin, "add", u.name)
     return _out(u, _names(db))
 
 
@@ -115,17 +117,24 @@ def edit_account(code: str, body: AccountIn, db: Session = Depends(get_db), admi
     if u.id == admin.id and (body.role != Role.admin or not body.active):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "You can't remove your own admin access")
     _check_pw(body.password, required=False)
+    before = (u.name, u.role, u.sector_id, u.area_id, u.branch_id, u.is_active)
+    was_active = u.is_active
     _apply(db, u, body)
     db.commit()
+    if before[:5] != (u.name, u.role, u.sector_id, u.area_id, u.branch_id) or body.password:
+        log(db, admin, "edit", u.name)
+    if was_active != u.is_active:
+        log(db, admin, "on" if u.is_active else "off", u.name)
     return _out(u, _names(db))
 
 
 @router.put("/{code}/password")
-def set_password(code: str, body: PasswordIn, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+def set_password(code: str, body: PasswordIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     u = _get(db, code)
     _check_pw(body.password, required=True)
     u.password_hash = hash_password(body.password)
     db.commit()
+    log(db, admin, "pw", u.name)
     return _out(u, _names(db))
 
 
@@ -139,6 +148,9 @@ def delete_account(code: str, db: Session = Depends(get_db), admin: User = Depen
         raise HTTPException(status.HTTP_409_CONFLICT, "This account has recorded decisions; switch it off instead")
     # Upload history keeps the file, just not who uploaded it.
     db.execute(update(SalesImport).where(SalesImport.imported_by_id == u.id).values(imported_by_id=None))
+    db.execute(update(AdminLog).where(AdminLog.actor_id == u.id).values(actor_id=None))
+    name = u.name
     db.delete(u)
     db.commit()
+    log(db, admin, "del", name)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

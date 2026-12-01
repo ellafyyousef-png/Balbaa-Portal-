@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { AdminOverview, getAdminOverview } from "../api";
+import { AdminOverview, LogRow, getAdminOverview, getChangeLog } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
-import { clock, fmtN, iso, periodName, range } from "./format";
+import { clock, fmtN, iso, periodName, range, when } from "./format";
 import "./users.css";
 
 // Copy from the owner's design (AdminPanel.dc.html, tOverview). The design read files from a Drive folder;
@@ -22,6 +22,14 @@ const TX = {
     filesL: "SALES FILES", filesT: "Last files imported", colFile: "File", colKind: "Type", colCovers: "Covers", colRows: "Rows", colStatus: "Status",
     sales: "Daily sales", used: "Used", unknownNote: (n: number) => `${n} branch names not in the list`, badNote: (n: number) => `${n} rows skipped`, noFiles: "No files imported yet.",
     loading: "Loading…", failed: "Couldn’t load the overview.", retry: "Try again",
+    logL: "RECENT CHANGES", logT: "What changed in the admin panel", logEmpty: "No changes yet.", today: "Today", yesterday: "Yesterday",
+    kinds: { sales: "sales", branches: "branch list", users: "users", targets: "targets", sellers: "beauty sellers" } as Record<string, string>,
+    lg: {
+      upload: (f: string, k: string) => `Imported ${f} (${k})`, undo: (f: string) => `Undid ${f}`, add: (n: string) => `Added the account ${n}`, edit: (n: string) => `Edited ${n}`,
+      pw: (n: string) => `Set a new password for ${n}`, del: (n: string) => `Deleted the account ${n}`, on: (n: string) => `Allowed ${n} to sign in`,
+      off: (n: string) => `Stopped ${n} from signing in`, addB: (n: string) => `Added the branch ${n}`, editB: (n: string) => `Edited the branch ${n}`,
+      move: (b: string, t: string) => `Moved ${b} to ${t} (all history)`,
+    } as Record<string, (a: string, b: string) => string>,
   },
   ar: {
     healthL: "سلامة البيانات", lastRefresh: (h: string) => `آخر تحديث ${h}`,
@@ -37,8 +45,17 @@ const TX = {
     filesL: "ملفات المبيعات", filesT: "آخر الملفات المستوردة", colFile: "الملف", colKind: "النوع", colCovers: "الفترة", colRows: "الصفوف", colStatus: "الحالة",
     sales: "تصدير مبيعات", used: "مستخدم", unknownNote: (n: number) => `${n} أسماء فروع غير موجودة في القائمة`, badNote: (n: number) => `${n} صف متجاهل`, noFiles: "لم يُستورد أي ملف بعد.",
     loading: "جارٍ التحميل…", failed: "تعذّر تحميل النظرة العامة.", retry: "حاول مرة أخرى",
+    logL: "آخر التغييرات", logT: "ما تغيّر في لوحة الإدارة", logEmpty: "لا توجد تغييرات بعد.", today: "اليوم", yesterday: "أمس",
+    kinds: { sales: "مبيعات", branches: "قائمة الفروع", users: "المستخدمون", targets: "التارجت", sellers: "بائعو التجميل" } as Record<string, string>,
+    lg: {
+      upload: (f: string, k: string) => `استيراد ${f} (${k})`, undo: (f: string) => `تراجع عن ${f}`, add: (n: string) => `إضافة حساب ${n}`, edit: (n: string) => `تعديل ${n}`,
+      pw: (n: string) => `تعيين كلمة مرور جديدة لـ ${n}`, del: (n: string) => `حذف حساب ${n}`, on: (n: string) => `السماح لـ ${n} بالدخول`,
+      off: (n: string) => `إيقاف دخول ${n}`, addB: (n: string) => `إضافة فرع ${n}`, editB: (n: string) => `تعديل فرع ${n}`,
+      move: (b: string, t: string) => `نقل ${b} إلى ${t} (كل السجل)`,
+    } as Record<string, (a: string, b: string) => string>,
   },
 };
+const LOG_C: Record<string, string> = { upload: "#2F7D43", add: "#2F7D43", addB: "#2F7D43", on: "#2F7D43", del: "#B42318", off: "#8A5300", undo: "#8A5300", move: "#5B3FA6" };
 const SHIELD = "M12 2l8 4v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z";
 
 export default function OverviewTab({ lang, data, todayIn, refreshedAt, goTo }:
@@ -48,7 +65,12 @@ export default function OverviewTab({ lang, data, todayIn, refreshedAt, goTo }:
   const n = (x: number) => iso(lang, String(x));
   const [ov, setOv] = useState<AdminOverview | null>(null);
   const [failed, setFailed] = useState(false);
-  const load = useCallback(() => { setFailed(false); getAdminOverview().then(setOv).catch(() => setFailed(true)); }, []);
+  const [logRows, setLogRows] = useState<LogRow[]>([]);
+  const load = useCallback(() => {
+    setFailed(false);
+    getAdminOverview().then(setOv).catch(() => setFailed(true));
+    getChangeLog().then(setLogRows).catch(() => setLogRows([]));
+  }, []);
   useEffect(load, [load, data.history]);
 
   if (failed) return <section className="card us-card" role="alert"><p className="muted">{t.failed}</p><button type="button" className="b-second" style={{ alignSelf: "flex-start" }} onClick={load}>{t.retry}</button></section>;
@@ -132,6 +154,21 @@ export default function OverviewTab({ lang, data, todayIn, refreshedAt, goTo }:
           </table>
           {files.length === 0 && <p className="us-empty">{t.noFiles}</p>}
         </div>
+      </section>
+      <section className="card ov-log">
+        <span className="eyebrow">{t.logL}</span><span className="card-t">{t.logT}</span>
+        {logRows.map((g, i) => {
+          const fn = t.lg[g.kind];
+          const text = !fn ? g.subject : g.kind === "upload" ? fn(g.subject, t.kinds[g.detail ?? ""] ?? g.detail ?? "") : fn(g.subject, g.detail ?? "");
+          return (
+            <div key={i} className="ov-lg">
+              <span aria-hidden="true" style={{ background: LOG_C[g.kind] ?? "#16161A" }} />
+              <span className="ov-lt">{text}</span>
+              <span className="ov-la">{when(lang, g.at, { today: t.today, yesterday: t.yesterday })}</span>
+            </div>
+          );
+        })}
+        {logRows.length === 0 && <p className="ov-le">{t.logEmpty}</p>}
       </section>
     </>
   );

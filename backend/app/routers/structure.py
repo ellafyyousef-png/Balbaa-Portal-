@@ -9,8 +9,9 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Area, Branch, SalesImport, SalesLine, Sector, Target, User
+from app.models import AdminLog, Area, Branch, SalesImport, SalesLine, Sector, Target, User
 from app.normalize import name_key
+from app.audit import log
 from app.routers.admin import require_admin
 
 router = APIRouter(prefix="/admin/structure", tags=["admin"])
@@ -80,13 +81,14 @@ def _out(b: Branch) -> dict:
 
 
 @router.post("/branches", status_code=status.HTTP_201_CREATED)
-def add_branch(body: NewBranch, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+def add_branch(body: NewBranch, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     if db.get(Area, body.area_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown area")
     _clash(db, body)
     b = Branch(code=body.code, name=body.name.strip(), area_id=body.area_id)
     db.add(b)
     db.commit()
+    log(db, admin, "addB", b.name)
     return _out(b)
 
 
@@ -98,21 +100,24 @@ def _branch(db: Session, branch_id: int) -> Branch:
 
 
 @router.patch("/branches/{branch_id}")
-def edit_branch(branch_id: int, body: BranchIn, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+def edit_branch(branch_id: int, body: BranchIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     b = _branch(db, branch_id)
     _clash(db, body, b.id)
     b.code, b.name = body.code, body.name.strip()
     db.commit()
+    log(db, admin, "editB", b.name)
     return _out(b)
 
 
 @router.post("/branches/{branch_id}/move")
-def move_branch(branch_id: int, body: MoveIn, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+def move_branch(branch_id: int, body: MoveIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     b = _branch(db, branch_id)
     if db.get(Area, body.area_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown area")
+    area = db.get(Area, body.area_id)
     b.area_id = body.area_id
     db.commit()
+    log(db, admin, "move", b.name, f"{area.sector.name} · {area.name}")
     return _out(b)
 
 
@@ -178,3 +183,11 @@ def overview(db: Session = Depends(get_db), admin: User = Depends(require_admin)
         "no_target": sum(1 for b in branches if b["target"] is None),
         "unlisted": len(tree["unlisted"]), "branches": len(branches),
     }
+
+
+@router.get("/log")
+def change_log(limit: int = 20, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> list[dict]:
+    """Recent admin changes, newest first."""
+    rows = db.execute(select(AdminLog, User.name).outerjoin(User, User.id == AdminLog.actor_id)
+                      .order_by(AdminLog.id.desc()).limit(min(max(limit, 1), 100))).all()
+    return [{"at": g.at, "by": by, "kind": g.kind, "subject": g.subject, "detail": g.detail} for g, by in rows]

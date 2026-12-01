@@ -190,3 +190,5 @@ export const myDecisions = () => request<Decision[]>("/decisions");
 export const recordDecision = (body: { action: string; branch_id?: number; line?: LineKey; note?: string }) =>
   request<Decision>("/decisions", { method: "POST", body: JSON.stringify(body) });
 export const undoDecision = (id: number) => request<void>(`/decisions/${id}`, { method: "DELETE" });
+export type LogRow = { at: string; by: string | null; kind: string; subject: string; detail: string | null };
+export const getChangeLog = (limit = 12) => request<LogRow[]>(`/admin/structure/log?limit=${limit}`);

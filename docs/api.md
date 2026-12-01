@@ -126,3 +126,8 @@ Actions: `push_line`, `transfer_stock`, `extra_seller`, `cross_sell`, `call_mana
   1 per branch line, at most 6 stock transfers and 4 extra sellers.
 
 Simulation with invented data: `python data/scripts/simulate_decision_engine.py --report out/report.md --invoices out/sales.xlsx`.
+
+## GET /admin/structure/log?limit=20 (admin only)
+Recent admin changes, newest first: `at`, `by` (admin name), `kind` (`upload` | `add` | `edit` | `pw` | `del` | `on` |
+`off` | `addB` | `editB` | `move`), `subject` (file, account or branch name) and `detail` (upload kind, or the new
+"sector · area" for a move). Written by the uploads, accounts and structure endpoints (table `admin_log`, migration 0006).

@@ -143,3 +143,15 @@ class Decision(Base):
     outcome_daily: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     uplift: Mapped[float | None] = mapped_column(Numeric(9, 4))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AdminLog(Base):
+    """One change made in the admin panel, for the Overview tab's "recent changes" list.
+    kind: upload | add | edit | pw | del | on | off | addB | editB | move. The screen turns kind + subject into a sentence."""
+    __tablename__ = "admin_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    subject: Mapped[str] = mapped_column(String(255))
+    detail: Mapped[str | None] = mapped_column(String(255))

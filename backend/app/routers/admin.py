@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user
 from app.importers import SheetError, import_branches, import_sales, import_sellers, import_targets, import_users
+from app.audit import log
 from app.models import Branch, Role, SalesImport, SalesLine, User
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -28,10 +29,17 @@ async def _read(file: UploadFile) -> bytes:
     return content
 
 
+def _logged(db: Session, admin: User, file: UploadFile, kind: str, dry_run: bool, result: dict) -> dict:
+    """Log a real (not preview) import that saved something."""
+    if not dry_run and result.get("status") != "skipped_duplicate":
+        log(db, admin, "upload", file.filename or "upload.xlsx", kind)
+    return result
+
+
 @router.post("/branches")
-async def upload_branches(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+async def upload_branches(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_branches(db, await _read(file), dry_run)
+        return _logged(db, admin, file, "branches", dry_run, import_branches(db, await _read(file), dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
@@ -39,23 +47,23 @@ async def upload_branches(file: UploadFile, dry_run: bool = False, db: Session =
 @router.post("/users")
 async def upload_users(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_users(db, await _read(file), admin.id, dry_run)
+        return _logged(db, admin, file, "users", dry_run, import_users(db, await _read(file), admin.id, dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
 
 @router.post("/targets")
-async def upload_targets(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+async def upload_targets(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_targets(db, await _read(file), dry_run)
+        return _logged(db, admin, file, "targets", dry_run, import_targets(db, await _read(file), dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
 
 @router.post("/sellers")
-async def upload_sellers(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+async def upload_sellers(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_sellers(db, await _read(file), dry_run)
+        return _logged(db, admin, file, "sellers", dry_run, import_sellers(db, await _read(file), dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
@@ -63,7 +71,7 @@ async def upload_sellers(file: UploadFile, dry_run: bool = False, db: Session = 
 @router.post("/sales")
 async def upload_sales(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_sales(db, await _read(file), file.filename or "upload.xlsx", admin.id, dry_run)
+        return _logged(db, admin, file, "sales", dry_run, import_sales(db, await _read(file), file.filename or "upload.xlsx", admin.id, dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
