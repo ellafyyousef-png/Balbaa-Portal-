@@ -22,6 +22,7 @@ type Period = "month" | "quarter";
 type Sort = "pace" | "sales" | "left";
 type SSort = "sales" | "growth" | "avt" | "noi";
 const GLOBAL = ["admin", "top_management", "owner"];
+const USE_ENGINE = false; // switch back on to show the engine's recommendations in "today's priorities"
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
 const band = (p: number) => (p >= 100 ? { c: "#2F7D43", bg: "#E6F4EA", k: 0 } : p >= 90 ? { c: "#8A5300", bg: "#FFF1D6", k: 1 } : { c: "#B42318", bg: "#FDECEA", k: 2 });
@@ -60,7 +61,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const [recs, setRecs] = useState<{ items: Rec[]; learned: number } | null>(null);
   const [decs, setDecs] = useState<Decision[]>([]);
   useEffect(() => {
-    recommend().then((r) => setRecs({ items: r.items, learned: r.learned_from })).catch(() => setRecs(null));
+    // decision engine paused until the end of the project (owner, 2026-12-01): priorities use the design's rules.
+    if (USE_ENGINE) recommend().then((r) => setRecs({ items: r.items, learned: r.learned_from })).catch(() => setRecs(null));
     myDecisions().then(setDecs).catch(() => setDecs([]));
   }, []);
   const [draft, setDraft] = useState("");
