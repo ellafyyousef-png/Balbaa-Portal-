@@ -3,7 +3,7 @@ import enum
 import datetime as dt
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -76,13 +76,13 @@ class SalesImport(Base):
     rows_ok: Mapped[int] = mapped_column(Integer, default=0)
     rows_bad: Mapped[int] = mapped_column(Integer, default=0)
     unknown_branches: Mapped[str | None] = mapped_column(String(2000))
+    # Undo (Daily upload tab): the lines this file replaced are kept until a later file replaces part of this one.
+    can_undo: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    undone_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class SalesLine(Base):
-    """One invoice line from the ERP sales export (16 columns, see data/mappings/sales_items.md)."""
-    __tablename__ = "sales_lines"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"))
+class _SalesLineColumns:
+    """The ERP sales columns, shared by live lines and lines a newer file replaced."""
     branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
     sale_date: Mapped[dt.date] = mapped_column(Date, index=True)
     sold_at: Mapped[dt.datetime] = mapped_column(DateTime)
@@ -101,6 +101,22 @@ class SalesLine(Base):
     stock_packs: Mapped[int | None] = mapped_column(Integer)
     stock_parts: Mapped[int | None] = mapped_column(Integer)
     seller_name: Mapped[str | None] = mapped_column(String(150))
+
+
+class SalesLine(_SalesLineColumns, Base):
+    """One invoice line from the ERP sales export (16 columns, see data/mappings/sales_items.md)."""
+    __tablename__ = "sales_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"))
+
+
+class ReplacedSalesLine(_SalesLineColumns, Base):
+    """A line a newer file replaced, kept so that newer file can be undone. Only kept while that file can still be
+    undone: once a later file replaces part of it, these rows are dropped (see importers.import_sales)."""
+    __tablename__ = "sales_lines_replaced"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"))
+    replaced_by_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"), index=True)
 
 
 class Target(Base):

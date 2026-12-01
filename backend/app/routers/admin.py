@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.importers import SheetError, import_branches, import_sales, import_sellers, import_targets, import_users
+from app.importers import (SheetError, import_branches, import_sales, import_sellers, import_targets, import_users,
+                           undo_sales_import)
 from app.audit import log
 from app.models import Branch, Role, SalesImport, SalesLine, User
 
@@ -80,21 +81,48 @@ async def upload_sales(file: UploadFile, dry_run: bool = False, db: Session = De
 def upload_history(
     limit: int = Query(20, ge=1, le=200), db: Session = Depends(get_db), _: User = Depends(require_admin)
 ) -> list[dict]:
-    """Sales files imported, newest first."""
+    """Sales files imported, newest first. status: imported | replaced (a newer file overwrote some or all of its
+    days) | undone. can_undo: the file's lines are all still there and the lines it replaced were kept."""
     rows = db.execute(
         select(SalesImport, User.name)
         .outerjoin(User, User.id == SalesImport.imported_by_id)
         .order_by(SalesImport.id.desc())
         .limit(limit)
     ).all()
-    return [
-        {
+    ids = [imp.id for imp, _ in rows]
+    present = dict(db.execute(
+        select(SalesLine.import_id, func.count()).where(SalesLine.import_id.in_(ids)).group_by(SalesLine.import_id)
+    ).all()) if ids else {}
+
+    def state(imp: SalesImport) -> str:
+        if imp.undone_at:
+            return "undone"
+        return "replaced" if present.get(imp.id, 0) < imp.rows_ok else "imported"
+
+    out = []
+    for imp, by in rows:
+        st = state(imp)
+        out.append({
             "id": imp.id, "file_name": imp.file_name, "imported_at": imp.imported_at, "imported_by": by,
             "date_from": imp.date_from, "date_to": imp.date_to, "rows_ok": imp.rows_ok, "rows_bad": imp.rows_bad,
             "unknown_branches": imp.unknown_branches.split(", ") if imp.unknown_branches else [],
-        }
-        for imp, by in rows
-    ]
+            "status": st, "can_undo": st == "imported" and imp.can_undo,
+        })
+    return out
+
+
+@router.post("/history/{import_id}/undo")
+def undo_upload(import_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+    """Take a sales file out and put back the days it replaced."""
+    imp = db.get(SalesImport, import_id)
+    if imp is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Import not found")
+    present = db.scalar(select(func.count()).select_from(SalesLine).where(SalesLine.import_id == imp.id))
+    if imp.undone_at or not imp.can_undo or present < imp.rows_ok:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This file can't be undone: a newer file replaced its days, or it was undone already")
+    back = undo_sales_import(db, imp)
+    log(db, admin, "undo", imp.file_name)
+    return {"status": "undone", "rows_removed": present, "rows_restored": back}
 
 
 @router.get("/days")

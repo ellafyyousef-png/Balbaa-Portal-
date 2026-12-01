@@ -47,7 +47,7 @@ def structure(month: str | None = None, db: Session = Depends(get_db), _: User =
     # Names the sales importer couldn't match, newest file first; drop any that now match a branch.
     known = {name_key(b.name) for b in db.scalars(select(Branch))} | {name_key(b.code) for b in db.scalars(select(Branch)) if b.code}
     unlisted: dict[str, dict] = {}
-    for imp in db.scalars(select(SalesImport).where(SalesImport.unknown_branches.is_not(None)).order_by(SalesImport.imported_at.desc())):
+    for imp in db.scalars(select(SalesImport).where(SalesImport.unknown_branches.is_not(None), SalesImport.undone_at.is_(None)).order_by(SalesImport.imported_at.desc())):
         for n in imp.unknown_branches.split(", "):
             if not n or name_key(n) in known:
                 continue

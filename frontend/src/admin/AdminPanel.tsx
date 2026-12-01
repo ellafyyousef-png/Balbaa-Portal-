@@ -65,7 +65,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
     try {
       getDeadline().then((d) => setDeadline(d.hour), () => undefined);
       const history = await uploadHistory();
-      const end = history.map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
+      const end = history.filter((r) => r.status !== "undone").map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
       const days = await uploadDays(end);
       setData({ history, days, loading: false, failed: false });
       setRefreshedAt(new Date());
@@ -79,7 +79,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   const todayIn = data.days ? data.days.days.some((d) => d.date === today && d.branches_loaded > 0) : null;
   // A missing file for today only counts as an issue after the deadline hour (Settings).
   const late = todayIn === false && new Date().getHours() >= deadline;
-  const newest = data.history?.map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
+  const newest = data.history?.filter((r) => r.status !== "undone").map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
 
   return (
     <div className="adm" dir={ar ? "rtl" : "ltr"} lang={lang}>

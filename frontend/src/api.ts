@@ -109,6 +109,7 @@ export function uploadSheet<K extends "sales" | "branches" | "users" | "targets"
 export type ImportRow = {
   id: number; file_name: string; imported_at: string; imported_by: string | null;
   date_from: string | null; date_to: string | null; rows_ok: number; rows_bad: number; unknown_branches: string[];
+  status: "imported" | "replaced" | "undone"; can_undo: boolean;
 };
 
 export type DaysResult = { total_branches: number; days: { date: string; branches_loaded: number }[] };
@@ -116,6 +117,9 @@ export type DaysResult = { total_branches: number; days: { date: string; branche
 export function uploadHistory() {
   return request<ImportRow[]>("/admin/uploads/history?limit=20");
 }
+
+export const undoUpload = (id: number) =>
+  request<{ status: "undone"; rows_removed: number; rows_restored: number }>(`/admin/uploads/history/${id}/undo`, { method: "POST" });
 
 export function uploadDays(end?: string, days = 14) {
   return request<DaysResult>(`/admin/uploads/days?days=${days}${end ? "&end=" + end : ""}`);

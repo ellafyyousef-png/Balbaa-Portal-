@@ -6,10 +6,11 @@ import io
 from decimal import Decimal, InvalidOperation
 
 import pandas as pd
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, insert, literal, select, update
 from sqlalchemy.orm import Session
 
-from app.models import GLOBAL_ROLES, Area, BeautySeller, Branch, Role, SalesImport, SalesLine, Sector, Target, User
+from app.models import (GLOBAL_ROLES, Area, BeautySeller, Branch, ReplacedSalesLine, Role, SalesImport, SalesLine, Sector,
+                        Target, User, _SalesLineColumns)
 from app.normalize import clean_text, name_key
 from app.security import hash_password
 
@@ -347,6 +348,24 @@ def _sold_at(raw: str) -> dt.datetime:
     raise ValueError
 
 
+LINE_COLS = list(_SalesLineColumns.__annotations__)
+
+
+def undo_sales_import(db: Session, imp: SalesImport) -> int:
+    """Take one file's lines out and put back the lines it replaced. Returns how many lines came back."""
+    db.execute(delete(SalesLine).where(SalesLine.import_id == imp.id))
+    back = db.execute(insert(SalesLine).from_select(
+        ["import_id", *LINE_COLS],
+        select(ReplacedSalesLine.import_id, *[getattr(ReplacedSalesLine, c) for c in LINE_COLS])
+        .where(ReplacedSalesLine.replaced_by_id == imp.id))).rowcount
+    db.execute(delete(ReplacedSalesLine).where(ReplacedSalesLine.replaced_by_id == imp.id))
+    imp.undone_at = dt.datetime.now(dt.timezone.utc)
+    imp.can_undo = False
+    imp.file_hash = f"undone:{imp.id}"  # the same file can be imported again
+    db.commit()
+    return back
+
+
 def import_sales(db: Session, content: bytes, file_name: str, user_id: int | None, dry_run: bool = False) -> dict:
     file_hash = hashlib.sha256(content).hexdigest()
     old = db.scalar(select(SalesImport).where(SalesImport.file_hash == file_hash))
@@ -412,13 +431,21 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
     db.add(imp)
     db.flush()
 
-    # Replace by (branch, day): a newer file overwrites those days only.
+    # Replace by (branch, day): a newer file overwrites those days only. The old lines are kept aside so this
+    # file can be undone; files it replaced (even partly) can no longer be undone, so their kept lines go.
     pairs = {(ln["branch_id"], ln["sale_date"]) for ln in lines}
-    already = 0
+    already, victims = 0, set()
     for branch_id, day in pairs:
-        already += db.execute(
-            delete(SalesLine).where(SalesLine.branch_id == branch_id, SalesLine.sale_date == day)
-        ).rowcount > 0
+        where = (SalesLine.branch_id == branch_id, SalesLine.sale_date == day)
+        if not dry_run:
+            victims.update(db.scalars(select(SalesLine.import_id).where(*where).distinct()))
+            db.execute(insert(ReplacedSalesLine).from_select(
+                ["replaced_by_id", "import_id", *LINE_COLS],
+                select(literal(imp.id), SalesLine.import_id, *[getattr(SalesLine, c) for c in LINE_COLS]).where(*where)))
+        already += db.execute(delete(SalesLine).where(*where)).rowcount > 0
+    if victims:
+        db.execute(delete(ReplacedSalesLine).where(ReplacedSalesLine.replaced_by_id.in_(victims)))
+        db.execute(update(SalesImport).where(SalesImport.id.in_(victims)).values(can_undo=False))
     if lines:
         db.execute(insert(SalesLine), [{**ln, "import_id": imp.id} for ln in lines])
     db.rollback() if dry_run else db.commit()

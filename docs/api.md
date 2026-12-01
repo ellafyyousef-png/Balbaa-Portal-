@@ -67,6 +67,10 @@ Sales files imported, newest first:
 `[{"id": 3, "file_name": "KPIS.xlsx", "imported_at": "...", "imported_by": "Admin", "date_from": "2026-10-01",
 "date_to": "2026-10-02", "rows_ok": 4, "rows_bad": 0, "unknown_branches": []}]`
 
+## POST /admin/uploads/history/{id}/undo (admin only)
+Takes a sales file out and puts back the days it replaced. → `{"status": "undone", "rows_removed", "rows_restored"}`. 409 if a newer file replaced some of its days, or it was undone already. The same file can be imported again afterwards. Logged as kind `undo`.
+History rows now carry `status` (`imported` | `replaced` | `undone`) and `can_undo`. Files imported before migration 0008 can't be undone (their replaced lines weren't kept).
+
 ## GET /admin/uploads/days?end=2026-10-14&days=14 (admin only)
 How many branches have sales loaded on each day up to `end` (default today), oldest first:
 `{"total_branches": 15, "days": [{"date": "2026-10-01", "branches_loaded": 15}, ...]}`

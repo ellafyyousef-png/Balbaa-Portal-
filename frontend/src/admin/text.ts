@@ -44,7 +44,8 @@ const en = {
   calBack: "A late file for a past day goes in the same way. It fills that day only.",
   calL: "BY MONTH", calPrev: "Previous month", calNext: "Next month", calT: "Daily files", calOk: "Uploaded", calPart: "Some branches", calPartN: (a: string, b: string) => a + " of " + b + " branches", calPartList: (l: string) => "Some branches only: " + l + ".", calMiss: "Missing", calToday: "Today",
   histL: "UPLOAD HISTORY", histT: "Files imported", histCols: ["File", "Type", "Covers", "Rows", "By", "When", "Status"],
-  stImported: "Imported",
+  stImported: "Imported", stReplaced: "Replaced", stUndone: "Undone", undo: "Undo", undoL: (f: string) => `Undo ${f}`,
+  undone: (f: string) => `${f} undone. The numbers went back.`, undoFailed: "Couldn’t undo. A newer file may have replaced its days.",
   histEmpty: "No files imported yet.", // not in design
   histBad: (n: string) => n + " rows skipped", // not in design
   histUnknown: (n: string) => n + " branch names not in the list", // not in design
@@ -94,7 +95,8 @@ const ar: typeof en = {
   calBack: "ملف متأخر ليوم سابق يُرفع بالطريقة نفسها، ويملأ ذلك اليوم فقط.",
   calL: "حسب الشهر", calPrev: "الشهر السابق", calNext: "الشهر التالي", calT: "الملفات اليومية", calOk: "مرفوع", calPart: "فروع ناقصة", calPartN: (a: string, b: string) => a + " من " + b + " فروع", calPartList: (l: string) => "بعض الفروع فقط: " + l + ".", calMiss: "ناقص", calToday: "اليوم",
   histL: "سجل الرفع", histT: "الملفات المستوردة", histCols: ["الملف", "النوع", "الفترة", "الصفوف", "بواسطة", "الوقت", "الحالة"],
-  stImported: "مستورد",
+  stImported: "مستورد", stReplaced: "مستبدل", stUndone: "تم التراجع", undo: "تراجع", undoL: (f: string) => `تراجع عن ${f}`,
+  undone: (f: string) => `تم التراجع عن ${f}. عادت الأرقام كما كانت.`, undoFailed: "تعذّر التراجع. ربما استبدل ملف أحدث أيامه.",
   histEmpty: "لم تُستورد ملفات بعد.",
   histBad: (n: string) => n + " صفوف متخطاة",
   histUnknown: (n: string) => n + " أسماء فروع خارج القائمة",

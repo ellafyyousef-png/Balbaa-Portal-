@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, BranchesResult, TargetsResult, DaysResult, ImportRow, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
+import { ApiError, BranchesResult, TargetsResult, DaysResult, ImportRow, undoUpload, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
 import { clock, day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
@@ -181,7 +181,7 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
 
         <Calendar t={t} lang={lang} data={data} onRetry={onChanged} />
       </div>
-      <History t={t} lang={lang} data={data} onRetry={onChanged} />
+      <History t={t} lang={lang} data={data} onRetry={onChanged} onChanged={onChanged} toast={toast} />
     </>
   );
 }
@@ -385,8 +385,18 @@ function Calendar({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: 
   );
 }
 
-function History({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: UploadData; onRetry: () => void }) {
+const ST_PILL = { imported: "p-good", replaced: "p-mute", undone: "p-mute" } as const;
+
+function History({ t, lang, data, onRetry, onChanged, toast }:
+  { t: AdminText; lang: Lang; data: UploadData; onRetry: () => void; onChanged: () => void; toast: (m: string) => void }) {
   const rows: ImportRow[] | null = data.history;
+  const [busy, setBusy] = useState<number | null>(null);
+  const undo = async (h: ImportRow) => {
+    setBusy(h.id);
+    try { await undoUpload(h.id); toast(t.undone(h.file_name)); onChanged(); }
+    catch { toast(t.undoFailed); }
+    finally { setBusy(null); }
+  };
   return (
     <section className="card hist">
       <span className="eyebrow">{t.histL}</span>
@@ -396,10 +406,10 @@ function History({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: U
       ) : (
         <div className="tbox">
           <table className="htable">
-            <thead><tr>{t.histCols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+            <thead><tr>{t.histCols.map((c) => <th key={c}>{c}</th>)}<th><span className="sr">{t.undo}</span></th></tr></thead>
             <tbody>
               {rows.map((h) => (
-                <tr key={h.id}>
+                <tr key={h.id} style={h.status === "imported" ? undefined : { opacity: .6 }}>
                   <td className="fname">{h.file_name}</td>
                   <td>{t.kinds.sales}</td>
                   <td>{range(lang, h.date_from, h.date_to, false)}</td>
@@ -407,11 +417,14 @@ function History({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: U
                   <td>{h.imported_by ?? "—"}</td>
                   <td>{when(lang, h.imported_at, { today: t.today, yesterday: t.yesterday })}</td>
                   <td>
-                    <span className="pill p-good">{t.stImported}</span>
+                    <span className={"pill " + ST_PILL[h.status]}>{h.status === "imported" ? t.stImported : h.status === "replaced" ? t.stReplaced : t.stUndone}</span>
                     {h.rows_bad > 0 && <span className="sub">{t.histBad(fmtN(lang, h.rows_bad))}</span>}
                     {h.unknown_branches.length > 0 && (
                       <span className="sub" title={h.unknown_branches.join(lang === "ar" ? "، " : ", ")}>{t.histUnknown(fmtN(lang, h.unknown_branches.length))}</span>
                     )}
+                  </td>
+                  <td style={{ textAlign: "end" }}>
+                    {h.can_undo && <button type="button" className="b-undo" aria-label={t.undoL(h.file_name)} disabled={busy !== null} onClick={() => undo(h)}>{t.undo}</button>}
                   </td>
                 </tr>
               ))}
