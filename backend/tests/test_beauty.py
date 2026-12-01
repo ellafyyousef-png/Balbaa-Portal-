@@ -47,3 +47,19 @@ def test_supervisor_sees_own_area_only_and_others_are_refused(client, make_user,
     assert [b["name"] for b in r["branches"]] == ["B1", "B2"]
     make_user("302", Role.area_manager, area_id=1)
     assert client.get("/beauty/overview", headers=_h(client, "302")).status_code == 403
+
+
+def test_tsf_counts_pieces_of_items_named_threesixfive(client, make_user, db):
+    h = admin_headers(client, make_user)
+    rows = [sale("B1", "2026/11/01", "1", 100), sale("B1", "2026/11/01", "2", 60), sale("B1", "2026/11/02", "3", 30)]
+    rows[0][2] = "THREESIXFIVE SERUM 30ML"
+    rows[0][5] = 3  # pieces
+    rows[1][2] = "Threesixfive cream"
+    upload(client, h, "sales", xlsx(rows, SALES_HEADER))
+    db.add(Target(branch_id=1, period="2026-11", line="tsf", value=40))
+    db.commit()
+    r = client.get("/beauty/overview", headers=h).json()
+    b1 = next(b for b in r["branches"] if b["name"] == "B1")
+    assert b1["lines"]["tsf"]["sales"] == 4.0 and b1["lines"]["tsf"]["target"] == 40.0
+    s = client.get("/admin/settings/line-rules", headers=h).json()
+    assert s["rules"]["tsf"] == ["Threesixfive"] and s["seen"]["item_name"] == [{"name": "Threesixfive", "rows": 2}]

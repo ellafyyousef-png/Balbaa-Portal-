@@ -1,6 +1,7 @@
 """How each target line is counted from sales lines. The admin edits the names in Settings; until then the
 owner's rules apply (2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (in pieces);
-cosmetics = فئة التصنيف one of medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
+cosmetics = فئة التصنيف one of medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال;
+tsf = the chain's own brand Threesixfive (2026-12-01): item name contains the word, counted in pieces (also part of must).
 
 The rules are kept in this process and re-read from the database at most once a minute (see refresh)."""
 import json
@@ -12,11 +13,14 @@ from app.models import AppSetting
 
 KEY = "line_rules"
 # Which sales column each line matches on.
-COLUMN = {"pushing": "department", "must": "department", "cosmetics": "category"}
+COLUMN = {"pushing": "department", "must": "department", "cosmetics": "category", "tsf": "item_name"}
+# Lines matched on a word inside the column (the others match the whole value).
+CONTAINS = {"tsf"}
 DEFAULT: dict[str, list[str]] = {
     "pushing": ["pushing list"],
     "must": ["cosmo must sales", "cosmo must sale"],
     "cosmetics": ["medical cosmetics", "صبغات", "برفان", "مستحضرات تجميل", "مستلزمات اطفال", "مستلزمات أطفال"],
+    "tsf": ["Threesixfive"],
 }
 MAX_NAMES = 40
 

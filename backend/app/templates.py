@@ -18,7 +18,7 @@ HEADERS = {
     "sales": SALES_HEADER,
     "branches": BRANCH_COLS,
     "users": USER_COLS,
-    "targets": TARGET_KEY_COLS + ["إجمالي المبيعات", "Pushing list", "Cosmo must sale", "Cosmetics"],
+    "targets": TARGET_KEY_COLS + ["إجمالي المبيعات", "Pushing list", "Cosmo must sale", "Cosmetics", "TSF"],
     "sellers": SELLER_COLS,
 }
 FILE_NAMES = {"sales": "sales_template.xlsx", "branches": "branches_template.xlsx", "users": "users_template.xlsx",

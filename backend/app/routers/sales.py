@@ -27,11 +27,14 @@ def _filter(line: str):
     """The condition for one line, from the admin's line rules (app/line_rules.py). None = every sales line."""
     if line == "total":
         return None
-    return _is(getattr(SalesLine, line_rules.COLUMN[line]), *line_rules.current()[line])
+    col, names = getattr(SalesLine, line_rules.COLUMN[line]), line_rules.current()[line]
+    if line in line_rules.CONTAINS:
+        return or_(*[func.lower(col).contains(n.lower(), autoescape=True) for n in names])
+    return _is(col, *names)
 
 
-# "Cosmo must sale" targets are in pieces, the others in EGP.
-LINE_VALUE = {"must": SalesLine.quantity}
+# "Cosmo must sale" and TSF targets are in pieces, the others in EGP.
+LINE_VALUE = {"must": SalesLine.quantity, "tsf": SalesLine.quantity}
 
 
 def _amount(line: str):

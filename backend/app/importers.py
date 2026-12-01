@@ -221,7 +221,7 @@ def import_sellers(db: Session, content: bytes, dry_run: bool = False) -> dict:
 TARGET_KEY_COLS = ["كود الفرع", "الفترة"]
 # "Cosmetics" stays English like the other two (owner, 2026-12-01); the older Arabic header is still read.
 TARGET_LINES = {"إجمالي المبيعات": "total", "Pushing list": "pushing", "Cosmo must sale": "must", "Cosmetics": "cosmetics",
-                "الكوزمتكس": "cosmetics"}
+                "TSF": "tsf", "الكوزمتكس": "cosmetics"}
 _QUARTER_WORDS = {"الاول": 1, "الأول": 1, "الثاني": 2, "الثالث": 3, "الرابع": 4}
 
 
@@ -255,7 +255,7 @@ def import_targets(db: Session, content: bytes, dry_run: bool = False) -> dict:
     df = read_sheet(content, TARGET_KEY_COLS)
     line_cols = [c for c in TARGET_LINES if c in df.columns]
     if not line_cols:
-        raise SheetError("Missing columns: " + ", ".join(list(TARGET_LINES)[:4]))
+        raise SheetError("Missing columns: " + ", ".join(list(TARGET_LINES)[:5]))
     by_code = {b.code: b.id for b in db.scalars(select(Branch)) if b.code}
     rows, errors, seen = [], [], set()
 

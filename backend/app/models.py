@@ -127,7 +127,7 @@ class Target(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
     period: Mapped[str] = mapped_column(String(7), index=True)
-    line: Mapped[str] = mapped_column(String(20))  # total | pushing | must | cosmetics
+    line: Mapped[str] = mapped_column(String(20))  # total | pushing | must | cosmetics | tsf
     value: Mapped[Decimal] = mapped_column(Numeric(14, 2))
 
 

@@ -36,10 +36,24 @@ def _seen(db: Session, column: str) -> list[dict]:
     return sorted(merged.values(), key=lambda x: -x["rows"])
 
 
+def _contains_counts(db: Session, line: str, names: list[str]) -> list[dict]:
+    """For a "name contains" line: how many recent sales lines each word matches."""
+    newest = db.scalar(select(func.max(SalesLine.sale_date)))
+    if newest is None:
+        return []
+    col = func.lower(getattr(SalesLine, line_rules.COLUMN[line]))
+    since = SalesLine.sale_date >= newest - dt.timedelta(days=SEEN_DAYS)
+    return [{"name": n, "rows": db.scalar(select(func.count()).select_from(SalesLine)
+                                          .where(since, col.contains(n.lower(), autoescape=True)))} for n in names]
+
+
 def _payload(db: Session) -> dict:
     rules = line_rules.load(db)
+    seen = {c: _seen(db, c) for c in {line_rules.COLUMN[k] for k in rules if k not in line_rules.CONTAINS}}
+    for k in line_rules.CONTAINS:
+        seen[line_rules.COLUMN[k]] = _contains_counts(db, k, rules[k])
     return {"rules": rules, "defaults": line_rules.DEFAULT, "columns": line_rules.COLUMN,
-            "seen": {c: _seen(db, c) for c in sorted(set(line_rules.COLUMN.values()))}}
+            "contains": sorted(line_rules.CONTAINS), "seen": seen}
 
 
 @router.get("/line-rules")
@@ -51,17 +65,19 @@ class LineRules(BaseModel):
     pushing: list[str]
     must: list[str]
     cosmetics: list[str]
+    tsf: list[str] | None = None  # left out = keep the current words
 
 
 @router.put("/line-rules")
 def put_line_rules(body: LineRules, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
-    rules = {k: line_rules.clean(v) for k, v in body.model_dump().items()}
+    before = line_rules.load(db)
+    rules = {k: line_rules.clean(v) for k, v in body.model_dump().items() if v is not None}
+    rules = {**before, **rules}
     for k, v in rules.items():
         if not v:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{k}: add at least one name")
         if len(v) > line_rules.MAX_NAMES:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{k}: at most {line_rules.MAX_NAMES} names")
-    before = line_rules.load(db)
     line_rules.save(db, rules)
     changed = [k for k in rules if [n.lower() for n in rules[k]] != [n.lower() for n in before[k]]]
     log(db, admin, "rules", ", ".join(changed) or "-")

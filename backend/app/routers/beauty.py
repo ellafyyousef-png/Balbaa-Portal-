@@ -2,7 +2,7 @@
 (the beauty sellers sheet) sold of them, and how advisors sell compared with the branch (AVT, NOI/T, RSP).
 
 Advisors are matched to sales lines by name (the sales sheet has no seller code), with the same name key as
-branches. Lines follow the admin's line rules (Settings): cosmetics and Cosmo must sale (in pieces)."""
+branches. Lines follow the admin's line rules (Settings): cosmetics, Cosmo must sale and TSF (both in pieces)."""
 import calendar
 import datetime as dt
 from decimal import Decimal
@@ -21,7 +21,7 @@ from app.scope import allowed_branch_ids
 
 router = APIRouter(prefix="/beauty", tags=["beauty"])
 
-LINES = ["cosmetics", "must"]
+LINES = ["cosmetics", "must", "tsf"]
 BEAUTY_ROLES = GLOBAL_ROLES | {Role.cosmetics_manager, Role.supervisor}
 
 

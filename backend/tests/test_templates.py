@@ -38,6 +38,7 @@ def test_targets_template_cosmetics_column_is_read(client, make_user, db):
         b.code = str(100 + b.id)
     db.commit()
     h = admin_headers(client, make_user)
-    body = xlsx([["101", "2026-11", 500000, 40000, 300, 60000]], HEADERS["targets"])
+    body = xlsx([["101", "2026-11", 500000, 40000, 300, 60000, 120]], HEADERS["targets"])
     assert client.post("/admin/uploads/targets", headers=h, files={"file": ("t.xlsx", body)}).status_code == 200
     assert db.query(Target).filter_by(line="cosmetics").one().value == 60000
+    assert db.query(Target).filter_by(line="tsf").one().value == 120
