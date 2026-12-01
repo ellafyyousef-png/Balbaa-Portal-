@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ApiError, Me, clearToken, getToken, login, me, saveToken } from "./api";
+import { ApiError, Me, clearToken, getToken, login, me, saveToken, stopViewAs, viewingAs } from "./api";
 import AdminPanel from "./admin/AdminPanel";
 import ManagerView from "./sales/ManagerView";
-import { LoadingPage, StatusPage } from "./system/System";
+import { LoadingPage, StatusPage, ViewingBanner } from "./system/System";
 import { sysText } from "./system/text";
 import { Lang, T, Texts } from "./i18n";
 
@@ -32,13 +32,17 @@ export default function App() {
     me()
       .then(setUser)
       .catch((e) => {
+        if (viewingAs() !== null) { stopViewAs(); window.location.assign("/"); return; } // view-as token expired
         clearToken();
         if (e instanceof ApiError && e.status === 401) setExpired(true);
       })
       .finally(() => setChecking(false));
   }, []);
 
+  const viewing = viewingAs();
+  const stopViewing = () => { stopViewAs(); window.location.assign("/"); };
   const signOut = () => {
+    if (viewing !== null) return stopViewing();
     clearToken();
     setUser(null);
   };
@@ -54,7 +58,8 @@ export default function App() {
   }
   // Beauty roles get their own screen later; every other role sees the sales overview.
   if (user && !["cosmetics_manager", "supervisor"].includes(user.role)) {
-    return <ManagerView lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
+    const view = <ManagerView lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
+    return viewing !== null ? <><ViewingBanner lang={lang} name={viewing} onStop={stopViewing} />{view}</> : view;
   }
 
   return (

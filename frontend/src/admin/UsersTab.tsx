@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Account, AccountsResult, ApiError, Me, addAccount, deleteAccount, editAccount, listAccounts, setAccountPassword } from "../api";
+import { Account, AccountsResult, ApiError, Me, addAccount, deleteAccount, editAccount, listAccounts, setAccountPassword, startViewAs, viewAsToken } from "../api";
 import { Lang, T } from "../i18n";
 import { usersText } from "./usersText";
 import "./users.css";
@@ -209,6 +209,13 @@ export default function UsersTab({ lang, user, toast }: { lang: Lang; user: Me; 
                     <td className="us-acts"><span>
                       <button type="button" className="b-small" onClick={() => setModal({ kind: "user", editing: true, code: u.code, name: u.name, role: u.role, scope: u.scope && data.scope_level[u.role] === u.scope.level ? String(u.scope.id) : "", pw: "", pw2: "", active: u.active, tried: false })}>{t.editW}</button>
                       <button type="button" className="b-small" onClick={() => setModal({ kind: "pw", code: u.code, pw: "", pw2: "", show: false, tried: false })}>{t.pwW}</button>
+                      {u.active && !u.issue && u.role !== "admin" && (
+                        <button type="button" className="b-small" onClick={() => run(async () => {
+                          const { access_token } = await viewAsToken(u.code);
+                          startViewAs(access_token, `${u.name} · ${roles[u.role] ?? u.role}`);
+                          window.location.assign("/");
+                        })}>{t.viewAs}</button>
+                      )}
                       {!self && <button type="button" className="b-small us-del" aria-label={t.delL(u.name)} onClick={() => setModal({ kind: "del", code: u.code })}>{t.delW}</button>}
                     </span></td>
                   </tr>

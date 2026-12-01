@@ -157,3 +157,17 @@ export function LoadingPage({ lang, setLang }: LangProps) {
     </div>
   );
 }
+
+/** Admin "view as" strip (AdminPanel board, viewing banner): shown above whatever the viewed user sees. */
+export function ViewingBanner({ lang, name, onStop }: { lang: Lang; name: string; onStop: () => void }) {
+  const t = sysText[lang];
+  return (
+    <div className="adm sys-viewing-wrap" dir={lang === "ar" ? "rtl" : "ltr"}>
+      <div role="status" className="sys-viewing">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /></svg>
+        <span>{t.viewing(name)}</span>
+        <button type="button" onClick={onStop}>{t.stopView}</button>
+      </div>
+    </div>
+  );
+}

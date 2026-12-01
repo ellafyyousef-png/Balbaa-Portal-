@@ -10,6 +10,7 @@ const en = {
   failT: "Couldn’t load the numbers", failSub: "The server didn’t answer",
   failBody: "Nothing is lost. Try again in a minute, or tell the system admin if it keeps happening.",
   retry: "Try again",
+  viewing: (n: string) => `You’re viewing the portal as ${n}. Sales show only what they see.`, stopView: "Stop viewing",
 };
 
 const ar: typeof en = {
@@ -22,6 +23,7 @@ const ar: typeof en = {
   failT: "تعذّر تحميل الأرقام", failSub: "لم يستجب الخادم",
   failBody: "لم يضِع شيء. حاول بعد دقيقة، أو أبلغ مسؤول النظام إن تكرر الأمر.",
   retry: "حاول مرة أخرى",
+  viewing: (n) => `أنت تشاهد اللوحة بصلاحيات ${n}. المبيعات تعرض ما يراه فقط.`, stopView: "إيقاف العرض",
 };
 
 export const sysText = { en, ar };

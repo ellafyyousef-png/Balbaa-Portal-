@@ -19,8 +19,25 @@ export class ApiError extends Error {
   }
 }
 
+// An admin's read-only "view as" token (see /admin/accounts/{code}/view-as) wins while it is set.
+const VIEW_KEY = "balbaa_view", VIEW_NAME = "balbaa_view_name";
+
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+  return sessionStorage.getItem(VIEW_KEY) ?? localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function viewingAs(): string | null {
+  return sessionStorage.getItem(VIEW_KEY) ? sessionStorage.getItem(VIEW_NAME) ?? "" : null;
+}
+
+export function startViewAs(token: string, name: string) {
+  sessionStorage.setItem(VIEW_KEY, token);
+  sessionStorage.setItem(VIEW_NAME, name);
+}
+
+export function stopViewAs() {
+  sessionStorage.removeItem(VIEW_KEY);
+  sessionStorage.removeItem(VIEW_NAME);
 }
 
 export function saveToken(token: string, remember: boolean) {
@@ -192,3 +209,5 @@ export const recordDecision = (body: { action: string; branch_id?: number; line?
 export const undoDecision = (id: number) => request<void>(`/decisions/${id}`, { method: "DELETE" });
 export type LogRow = { at: string; by: string | null; kind: string; subject: string; detail: string | null };
 export const getChangeLog = (limit = 12) => request<LogRow[]>(`/admin/structure/log?limit=${limit}`);
+export const viewAsToken = (code: string) =>
+  request<{ access_token: string }>(`/admin/accounts/${code}/view-as`, { method: "POST" });

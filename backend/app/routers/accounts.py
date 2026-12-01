@@ -10,7 +10,7 @@ from app.importers import MIN_PASSWORD, SCOPE_LEVEL
 from app.models import AdminLog, Area, Branch, Decision, Role, SalesImport, Sector, User
 from app.audit import log
 from app.routers.admin import require_admin
-from app.security import hash_password
+from app.security import create_access_token, hash_password
 
 router = APIRouter(prefix="/admin/accounts", tags=["admin"])
 
@@ -154,3 +154,12 @@ def delete_account(code: str, db: Session = Depends(get_db), admin: User = Depen
     db.commit()
     log(db, admin, "del", name)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{code}/view-as")
+def view_as(code: str, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+    """A read-only token (1 hour) to see the portal exactly as this user does."""
+    u = _get(db, code)
+    if u.role == Role.admin or not u.is_active or _issue(u):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "This account can't be viewed")
+    return {"access_token": create_access_token(u.id, viewer_id=admin.id), "token_type": "bearer"}

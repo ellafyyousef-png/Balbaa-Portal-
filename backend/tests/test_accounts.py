@@ -64,3 +64,16 @@ def test_account_with_decisions_is_kept(client, make_user, db):
     db.add(Decision(user_id=u.id, branch_id=1, action="custom", decided_on=dt.date(2026, 11, 1)))
     db.commit()
     assert client.delete("/admin/accounts/12", headers=h).status_code == 409
+
+
+def test_view_as_is_read_only(client, make_user):
+    h = _admin(client, make_user)
+    make_user("20", Role.area_manager, area_id=1)
+    make_user("21", Role.branch_manager)  # scope missing -> can't be viewed
+    tok = client.post("/admin/accounts/20/view-as", headers=h).json()["access_token"]
+    v = {"Authorization": "Bearer " + tok}
+    assert client.get("/auth/me", headers=v).json()["employee_code"] == "20"
+    assert client.post("/decisions", json={"action": "custom", "note": "x"}, headers=v).status_code == 403
+    assert client.get("/admin/accounts", headers=v).status_code == 403
+    assert client.post("/admin/accounts/21/view-as", headers=h).status_code == 422
+    assert client.post("/admin/accounts/9000/view-as", headers=h).status_code == 422

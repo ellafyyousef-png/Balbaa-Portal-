@@ -23,7 +23,7 @@ const en = {
   delT: "Delete this account?", delD: (n: string) => `${n} won’t be able to sign in any more. Their sales history stays in the reports.`,
   delBtn: "Delete account", userDeleted: (n: string) => `${n} deleted`, delL: (n: string) => `Delete ${n}`,
   toggled: (n: string, on: boolean) => n + (on ? " can sign in again" : " can no longer sign in"),
-  loading: "Loading accounts…", failed: "Couldn’t load the accounts.", retry: "Try again", saveFailed: "Couldn’t save. Try again.", hasDecisions: "This account has recorded decisions, so it can’t be deleted. Switch it off instead.",
+  loading: "Loading accounts…", failed: "Couldn’t load the accounts.", retry: "Try again", saveFailed: "Couldn’t save. Try again.", viewAs: "View as them", hasDecisions: "This account has recorded decisions, so it can’t be deleted. Switch it off instead.",
 };
 
 const ar: typeof en = {
@@ -50,7 +50,7 @@ const ar: typeof en = {
   delT: "حذف هذا الحساب؟", delD: (n) => `${n} لن يستطيع الدخول بعد الآن. سجل مبيعاته يبقى في التقارير.`,
   delBtn: "حذف الحساب", userDeleted: (n) => `تم حذف ${n}`, delL: (n) => `حذف ${n}`,
   toggled: (n, on) => n + (on ? " يستطيع الدخول مرة أخرى" : " لم يعد يستطيع الدخول"),
-  loading: "جارٍ تحميل الحسابات…", failed: "تعذّر تحميل الحسابات.", retry: "حاول مرة أخرى", saveFailed: "تعذّر الحفظ. حاول مرة أخرى.", hasDecisions: "لهذا الحساب قرارات مسجّلة، فلا يمكن حذفه. أوقفه بدلاً من ذلك.",
+  loading: "جارٍ تحميل الحسابات…", failed: "تعذّر تحميل الحسابات.", retry: "حاول مرة أخرى", saveFailed: "تعذّر الحفظ. حاول مرة أخرى.", viewAs: "اعرض بصلاحياته", hasDecisions: "لهذا الحساب قرارات مسجّلة، فلا يمكن حذفه. أوقفه بدلاً من ذلك.",
 };
 
 export const usersText = (lang: "ar" | "en") => (lang === "ar" ? ar : en);

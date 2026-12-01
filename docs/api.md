@@ -131,3 +131,8 @@ Simulation with invented data: `python data/scripts/simulate_decision_engine.py 
 Recent admin changes, newest first: `at`, `by` (admin name), `kind` (`upload` | `add` | `edit` | `pw` | `del` | `on` |
 `off` | `addB` | `editB` | `move`), `subject` (file, account or branch name) and `detail` (upload kind, or the new
 "sector · area" for a move). Written by the uploads, accounts and structure endpoints (table `admin_log`, migration 0006).
+
+## POST /admin/accounts/{code}/view-as (admin only)
+Returns `{access_token}`: a 1-hour, read-only token for that user, so the admin sees the portal exactly as they do.
+Any non-GET request with it gets 403, and it stops working if the admin is switched off. 422 for admins, switched-off
+accounts and accounts with an issue (no scope / no password).
