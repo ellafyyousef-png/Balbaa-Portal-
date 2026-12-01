@@ -145,3 +145,7 @@ Which sales lines count toward each target line. `pushing` and `must` match the 
 - `GET` → `{"rules": {"pushing": [...], "must": [...], "cosmetics": [...]}, "defaults": {...}, "columns": {"pushing": "department", ...}, "seen": {"department": [{"name", "rows"}], "category": [...]}}`. `seen` = values in the last ~3 months of sales, most rows first (max 60).
 - `PUT` body `{"pushing": [...], "must": [...], "cosmetics": [...]}` → same as GET. Names are trimmed and de-duplicated; each line needs 1–40 names (422 otherwise). Logged as kind `rules`, subject = the lines that changed.
 - The sales overview and decisions use the saved rules (each process re-reads them at most once a minute).
+
+## Admin › Settings › Daily upload deadline: `/admin/settings/upload-deadline` (admin only)
+- `GET` → `{"hour": 12, "default": 12}`. `PUT` body `{"hour": 0..23}` → same shape (422 outside 0–23). Logged as kind `deadline`.
+- The screen compares it with the browser's local hour: before it, a missing file for today is "due"; after it, it is an issue (Overview + Daily upload tab badge).

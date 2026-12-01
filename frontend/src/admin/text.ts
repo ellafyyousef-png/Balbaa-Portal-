@@ -17,7 +17,7 @@ const en = {
   upL: "DAILY UPLOAD", upT: "Upload today’s sales file",
   // design said "Excel or CSV"; the backend reads .xlsx only
   upD: "The Excel export from the pharmacy system. The screens show the new figures after import.",
-  todayMissing: "Today’s file isn’t in yet", todayDone: "Today’s file is in",
+  todayMissing: "Today’s file isn’t in yet", todayWait: (h: string) => `Today’s file is due by ${h}`, todayDone: "Today’s file is in",
   drop: "Drag the file here", or: "or", browse: "choose a file", accept: "Excel (.xlsx)",
   kindL: "File type", // not in design
   reading: "Reading the file", readSteps: ["Opening the file", "Finding the columns", "Matching branches and sellers", "Checking the days"],
@@ -67,7 +67,7 @@ const ar: typeof en = {
   tabsL: "أقسام الإدارة", tabs: ["نظرة عامة", "الرفع اليومي", "المستخدمون", "الفروع", "التارجت"],
   upL: "الرفع اليومي", upT: "ارفع ملف مبيعات اليوم",
   upD: "ملف Excel من نظام الصيدلية. تظهر الأرقام في الشاشات بعد الاستيراد.",
-  todayMissing: "ملف اليوم لم يُرفع بعد", todayDone: "تم رفع ملف اليوم",
+  todayMissing: "ملف اليوم لم يُرفع بعد", todayWait: (h: string) => `موعد رفع ملف اليوم حتى ${h}`, todayDone: "تم رفع ملف اليوم",
   drop: "اسحب الملف هنا", or: "أو", browse: "اختر ملفاً", accept: "Excel (.xlsx)",
   kindL: "نوع الملف",
   reading: "جارٍ قراءة الملف…", readSteps: ["فتح الملف", "التعرف على الأعمدة", "مطابقة الفروع والبائعين", "مراجعة الأيام"],

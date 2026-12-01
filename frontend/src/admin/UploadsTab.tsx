@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, BranchesResult, TargetsResult, DaysResult, ImportRow, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
-import { day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
+import { clock, day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
 import { AdminText, Kind, adminText } from "./text";
 
 type Master = "branches" | "users" | "sellers";
@@ -27,8 +27,8 @@ function errorText(t: AdminText, e: unknown): string {
   return t.eFailed;
 }
 
-export default function UploadsTab({ lang, data, todayIn, onChanged, toast }: {
-  lang: Lang; data: UploadData; todayIn: boolean | null; onChanged: () => void; toast: (m: string) => void;
+export default function UploadsTab({ lang, data, todayIn, late, deadline, onChanged, toast }: {
+  lang: Lang; data: UploadData; todayIn: boolean | null; late: boolean; deadline: number; onChanged: () => void; toast: (m: string) => void;
 }) {
   const t = adminText(lang);
   const [kind, setKind] = useState<Wired>("sales");
@@ -108,7 +108,7 @@ export default function UploadsTab({ lang, data, todayIn, onChanged, toast }: {
               <span className="up-d">{t.upD}</span>
             </div>
             {todayIn !== null && (
-              <span className={"today " + (todayIn ? "p-good" : "p-warn")}>{todayIn ? t.todayDone : t.todayMissing}</span>
+              <span className={"today " + (todayIn ? "p-good" : late ? "p-warn" : "p-mute")}>{todayIn ? t.todayDone : late ? t.todayMissing : t.todayWait(clock(lang, new Date(2000, 0, 1, deadline)))}</span>
             )}
           </div>
 

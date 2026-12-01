@@ -26,7 +26,7 @@ const TX = {
     kinds: { sales: "sales", branches: "branch list", users: "users", targets: "targets", sellers: "beauty sellers" } as Record<string, string>,
     lg: {
       upload: (f: string, k: string) => `Imported ${f} (${k})`, undo: (f: string) => `Undid ${f}`, add: (n: string) => `Added the account ${n}`, edit: (n: string) => `Edited ${n}`,
-      pw: (n: string) => `Set a new password for ${n}`, mypw: (n: string) => `${n} changed their own password`, rules: () => "Changed the line rules", del: (n: string) => `Deleted the account ${n}`, on: (n: string) => `Allowed ${n} to sign in`,
+      pw: (n: string) => `Set a new password for ${n}`, mypw: (n: string) => `${n} changed their own password`, rules: () => "Changed the line rules", deadline: (h: string) => `Set the daily upload deadline to ${h}`, del: (n: string) => `Deleted the account ${n}`, on: (n: string) => `Allowed ${n} to sign in`,
       off: (n: string) => `Stopped ${n} from signing in`, addB: (n: string) => `Added the branch ${n}`, editB: (n: string) => `Edited the branch ${n}`,
       move: (b: string, t: string) => `Moved ${b} to ${t} (all history)`,
     } as Record<string, (a: string, b: string) => string>,
@@ -49,7 +49,7 @@ const TX = {
     kinds: { sales: "مبيعات", branches: "قائمة الفروع", users: "المستخدمون", targets: "التارجت", sellers: "بائعو التجميل" } as Record<string, string>,
     lg: {
       upload: (f: string, k: string) => `استيراد ${f} (${k})`, undo: (f: string) => `تراجع عن ${f}`, add: (n: string) => `إضافة حساب ${n}`, edit: (n: string) => `تعديل ${n}`,
-      pw: (n: string) => `تعيين كلمة مرور جديدة لـ ${n}`, mypw: (n: string) => `${n} غيّر كلمة المرور الخاصة به`, rules: () => "تعديل قواعد البنود", del: (n: string) => `حذف حساب ${n}`, on: (n: string) => `السماح لـ ${n} بالدخول`,
+      pw: (n: string) => `تعيين كلمة مرور جديدة لـ ${n}`, mypw: (n: string) => `${n} غيّر كلمة المرور الخاصة به`, rules: () => "تعديل قواعد البنود", deadline: (h: string) => `ضبط موعد الرفع اليومي على ${h}`, del: (n: string) => `حذف حساب ${n}`, on: (n: string) => `السماح لـ ${n} بالدخول`,
       off: (n: string) => `إيقاف دخول ${n}`, addB: (n: string) => `إضافة فرع ${n}`, editB: (n: string) => `تعديل فرع ${n}`,
       move: (b: string, t: string) => `نقل ${b} إلى ${t} (كل السجل)`,
     } as Record<string, (a: string, b: string) => string>,
@@ -58,8 +58,8 @@ const TX = {
 const LOG_C: Record<string, string> = { upload: "#2F7D43", add: "#2F7D43", addB: "#2F7D43", on: "#2F7D43", del: "#B42318", off: "#8A5300", undo: "#8A5300", move: "#5B3FA6" };
 const SHIELD = "M12 2l8 4v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z";
 
-export default function OverviewTab({ lang, data, todayIn, refreshedAt, goTo }:
-  { lang: Lang; data: UploadData; todayIn: boolean | null; refreshedAt: Date | null; goTo: (tab: "uploads" | "users" | "branches" | "targets") => void }) {
+export default function OverviewTab({ lang, data, late, refreshedAt, goTo }:
+  { lang: Lang; data: UploadData; late: boolean; refreshedAt: Date | null; goTo: (tab: "uploads" | "users" | "branches" | "targets") => void }) {
   const t = TX[lang];
   const ar = lang === "ar";
   const n = (x: number) => iso(lang, String(x));
@@ -78,12 +78,12 @@ export default function OverviewTab({ lang, data, todayIn, refreshedAt, goTo }:
 
   const monthOnly = (p: string) => periodName(lang, p).replace(/\s*\S+$/, "");
   const issues = [
-    todayIn === false && { n: "!", title: t.iss.today[0], sub: t.iss.today[1], bad: false, go: () => goTo("uploads") },
+    late && { n: "!", title: t.iss.today[0], sub: t.iss.today[1], bad: false, go: () => goTo("uploads") },
     ov.users_with_issues > 0 && { n: n(ov.users_with_issues), title: t.iss.users[0], sub: t.iss.users[1], bad: true, go: () => goTo("users") },
     ov.no_target > 0 && { n: n(ov.no_target), title: t.iss.targets(monthOnly(ov.month))[0], sub: t.iss.targets(monthOnly(ov.month))[1], bad: true, go: () => goTo("targets") },
     ov.unlisted > 0 && { n: n(ov.unlisted), title: t.iss.unlisted[0], sub: t.iss.unlisted[1], bad: true, go: () => goTo("branches") },
   ].filter(Boolean) as { n: string; title: string; sub: string; bad: boolean; go: () => void }[];
-  const total = (todayIn === false ? 1 : 0) + ov.users_with_issues + ov.no_target + ov.unlisted;
+  const total = (late ? 1 : 0) + ov.users_with_issues + ov.no_target + ov.unlisted;
   const cur = ov.periods[0];
   const pct = cur && cur.days ? cur.days_loaded / cur.days * 100 : 0;
   const files = (data.history ?? []).slice(0, 8);

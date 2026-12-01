@@ -226,3 +226,9 @@ export type LineRulesResult = {
 export const getLineRules = () => request<LineRulesResult>("/admin/settings/line-rules");
 export const saveLineRules = (rules: LineRules) =>
   request<LineRulesResult>("/admin/settings/line-rules", { method: "PUT", body: JSON.stringify(rules) });
+
+// ---------- Settings › Daily upload deadline (docs/api.md: /admin/settings/upload-deadline)
+export type Deadline = { hour: number; default: number };
+export const getDeadline = () => request<Deadline>("/admin/settings/upload-deadline");
+export const saveDeadline = (hour: number) =>
+  request<Deadline>("/admin/settings/upload-deadline", { method: "PUT", body: JSON.stringify({ hour }) });

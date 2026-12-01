@@ -44,3 +44,12 @@ def test_empty_line_rejected_and_admin_only(client, make_user):
     assert client.put("/admin/settings/line-rules", json=bad, headers=h).status_code == 422
     make_user("200", Role.area_manager, area_id=1)
     assert client.get("/admin/settings/line-rules", headers=_h(client, "200")).status_code == 403
+
+
+def test_upload_deadline(client, make_user, db):
+    h = admin_headers(client, make_user)
+    assert client.get("/admin/settings/upload-deadline", headers=h).json() == {"hour": 12, "default": 12}
+    assert client.put("/admin/settings/upload-deadline", json={"hour": 24}, headers=h).status_code == 422
+    assert client.put("/admin/settings/upload-deadline", json={"hour": 10}, headers=h).json()["hour"] == 10
+    assert client.get("/admin/settings/upload-deadline", headers=h).json()["hour"] == 10
+    assert db.query(AdminLog).filter_by(kind="deadline").one().subject == "10:00"

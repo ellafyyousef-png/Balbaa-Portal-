@@ -1,15 +1,15 @@
-"""Admin › Settings: the line rules (which sales lines count as pushing / must / cosmetics)."""
+"""Admin › Settings: the line rules (which sales lines count as pushing / must / cosmetics) and the daily upload deadline."""
 import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import line_rules
 from app.audit import log
 from app.db import get_db
-from app.models import SalesLine, User
+from app.models import AppSetting, SalesLine, User
 from app.routers.admin import require_admin
 
 router = APIRouter(prefix="/admin/settings", tags=["admin"])
@@ -66,3 +66,36 @@ def put_line_rules(body: LineRules, db: Session = Depends(get_db), admin: User =
     changed = [k for k in rules if [n.lower() for n in rules[k]] != [n.lower() for n in before[k]]]
     log(db, admin, "rules", ", ".join(changed) or "-")
     return _payload(db)
+
+
+# ---------- Daily upload deadline: after this hour (portal's local time), a missing file for today is an issue.
+DEADLINE_KEY = "upload_deadline_hour"
+DEFAULT_DEADLINE = 12
+
+
+def deadline_hour(db: Session) -> int:
+    row = db.get(AppSetting, DEADLINE_KEY)
+    try:
+        return int(row.value) if row else DEFAULT_DEADLINE
+    except ValueError:
+        return DEFAULT_DEADLINE
+
+
+@router.get("/upload-deadline")
+def get_deadline(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+    return {"hour": deadline_hour(db), "default": DEFAULT_DEADLINE}
+
+
+class Deadline(BaseModel):
+    hour: int = Field(ge=0, le=23)
+
+
+@router.put("/upload-deadline")
+def put_deadline(body: Deadline, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+    row = db.get(AppSetting, DEADLINE_KEY)
+    if row:
+        row.value = str(body.hour)
+    else:
+        db.add(AppSetting(key=DEADLINE_KEY, value=str(body.hour)))
+    log(db, admin, "deadline", f"{body.hour:02d}:00")
+    return {"hour": body.hour, "default": DEFAULT_DEADLINE}

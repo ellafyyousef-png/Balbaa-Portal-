@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DaysResult, ImportRow, Me, uploadDays, uploadHistory } from "../api";
+import { DaysResult, getDeadline, ImportRow, Me, uploadDays, uploadHistory } from "../api";
 import { Lang } from "../i18n";
 import { clock, day, headerDate, throughDate, todayIso } from "./format";
 import { adminText } from "./text";
@@ -48,6 +48,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   const settings = nav === SETTINGS_NAV;
   const [data, setData] = useState<UploadData>({ history: null, days: null, loading: true, failed: false });
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
+  const [deadline, setDeadline] = useState(12);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>();
 
@@ -62,6 +63,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   const refresh = useCallback(async () => {
     setData((d) => ({ ...d, loading: true, failed: false }));
     try {
+      getDeadline().then((d) => setDeadline(d.hour), () => undefined);
       const history = await uploadHistory();
       const end = history.map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
       const days = await uploadDays(end);
@@ -75,6 +77,8 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
 
   const today = todayIso();
   const todayIn = data.days ? data.days.days.some((d) => d.date === today && d.branches_loaded > 0) : null;
+  // A missing file for today only counts as an issue after the deadline hour (Settings).
+  const late = todayIn === false && new Date().getHours() >= deadline;
   const newest = data.history?.map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
 
   return (
@@ -136,11 +140,11 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
             </div>
           </header>
 
-          {settings ? <SettingsView lang={lang} toast={showToast} /> : <>
+          {settings ? <SettingsView lang={lang} toast={showToast} onDeadline={setDeadline} /> : <>
           <div role="tablist" aria-label={t.tabsL} className="tabs">
             {t.tabs.map((label, i) => {
               const k = TAB_KEYS[i];
-              const n = k === "uploads" && todayIn === false ? 1 : 0;
+              const n = k === "uploads" && late ? 1 : 0;
               return (
                 <button key={k} type="button" role="tab" aria-selected={tab === k} className={"seg-btn" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>
                   {label}
@@ -151,9 +155,9 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           </div>
 
           {tab === "uploads" ? (
-            <UploadsTab lang={lang} data={data} todayIn={todayIn} onChanged={refresh} toast={showToast} />
+            <UploadsTab lang={lang} data={data} todayIn={todayIn} late={late} deadline={deadline} onChanged={refresh} toast={showToast} />
           ) : tab === "overview" ? (
-            <OverviewTab lang={lang} data={data} todayIn={todayIn} refreshedAt={refreshedAt} goTo={setTab} />
+            <OverviewTab lang={lang} data={data} late={late} refreshedAt={refreshedAt} goTo={setTab} />
           ) : tab === "targets" ? (
             <TargetsTab lang={lang} />
           ) : tab === "branches" ? (
