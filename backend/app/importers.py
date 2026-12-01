@@ -6,7 +6,7 @@ import io
 from decimal import Decimal, InvalidOperation
 
 import pandas as pd
-from sqlalchemy import delete, insert, literal, select, update
+from sqlalchemy import delete, func, insert, literal, select, update
 from sqlalchemy.orm import Session
 
 from app.models import (GLOBAL_ROLES, Area, BeautySeller, Branch, ReplacedSalesLine, Role, SalesImport, SalesLine, Sector,
@@ -354,11 +354,13 @@ LINE_COLS = list(_SalesLineColumns.__annotations__)
 def undo_sales_import(db: Session, imp: SalesImport) -> int:
     """Take one file's lines out and put back the lines it replaced. Returns how many lines came back."""
     db.execute(delete(SalesLine).where(SalesLine.import_id == imp.id))
-    back = db.execute(insert(SalesLine).from_select(
+    kept = ReplacedSalesLine.replaced_by_id == imp.id
+    back = db.scalar(select(func.count()).select_from(ReplacedSalesLine).where(kept))
+    db.execute(insert(SalesLine).from_select(
         ["import_id", *LINE_COLS],
         select(ReplacedSalesLine.import_id, *[getattr(ReplacedSalesLine, c) for c in LINE_COLS])
-        .where(ReplacedSalesLine.replaced_by_id == imp.id))).rowcount
-    db.execute(delete(ReplacedSalesLine).where(ReplacedSalesLine.replaced_by_id == imp.id))
+        .where(kept)))
+    db.execute(delete(ReplacedSalesLine).where(kept))
     imp.undone_at = dt.datetime.now(dt.timezone.utc)
     imp.can_undo = False
     imp.file_hash = f"undone:{imp.id}"  # the same file can be imported again
