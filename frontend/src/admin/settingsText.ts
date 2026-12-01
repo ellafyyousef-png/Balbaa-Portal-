@@ -34,7 +34,7 @@ const ar: typeof en = {
   lost: "نسيتها؟ يستطيع فريق الخادم تعيين كلمة مرور جديدة للمسؤول بالأمر create_admin --reset.",
   rulesL: "قواعد البنود", rulesT: "أي سطور المبيعات تُحسب في كل تارجت",
   rulesD: "يُحسب سطر المبيعات عندما يطابق العمود أحد الأسماء تماماً (لا يهم حجم الحروف ولا المسافات الزائدة). التغيير يسري على كل الشاشات فوراً، والأيام السابقة أيضاً.",
-  lines: { pushing: "Pushing list", must: "Cosmo must sale", cosmetics: "الكوزمتكس" },
+  lines: { pushing: "Pushing list", must: "Cosmo must sale", cosmetics: "Cosmetics" },
   cols: { department: "يطابق عمود القسم", category: "يطابق عمود فئة التصنيف" },
   rows: (n) => `${n.toLocaleString("ar-EG")} سطر`, none: "غير موجود في آخر 3 أشهر",
   addPh: "اكتب اسماً أو اختر من القائمة", add: "إضافة", remove: (n) => `إزالة ${n}`,

@@ -13,7 +13,7 @@ const TX = {
   ar: { targetsL: "Target mapping", title: (p: string) => `التارجت · ${p}`, periodL: "الفترة", sectorL: "القطاع", all: "الكل", missOnly: "الناقص فقط",
     lgOwn: "من الشيت", lgDerived: "الربع = مجموع شهوره", lgMissing: "ناقص", missTxt: (n: number) => `${n} قيمة ناقصة`,
     colBranch: "الفرع", total: "الإجمالي", fromMonths: "من الشهور", missing: "ناقص", areaOf: (a: string) => `منطقة ${a}`,
-    lines: { total: "إجمالي المبيعات", pushing: "Pushing list", must: "Cosmo must sale", cosmetics: "الكوزمتكس" }, units: { egp: "ج.م", pcs: "قطعة" },
+    lines: { total: "إجمالي المبيعات", pushing: "Pushing list", must: "Cosmo must sale", cosmetics: "Cosmetics" }, units: { egp: "ج.م", pcs: "قطعة" },
     quarter: (q: number, y: string) => `الربع ${["الأول", "الثاني", "الثالث", "الرابع"][q - 1]} ${y}`, loading: "جارٍ تحميل التارجت…", failed: "تعذّر تحميل التارجت.", retry: "حاول مرة أخرى" },
 };
 const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
