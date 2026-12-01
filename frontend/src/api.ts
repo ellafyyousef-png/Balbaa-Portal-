@@ -221,11 +221,11 @@ export const changeOwnPassword = (current: string, next: string) =>
   request<void>("/auth/password", { method: "PUT", body: JSON.stringify({ current, new: next }) });
 
 // ---------- Settings › Line rules (docs/api.md: /admin/settings/line-rules)
-export type RuleLine = "pushing" | "must" | "cosmetics";
+export type RuleLine = "pushing" | "must" | "cosmetics" | "tsf";
 export type LineRules = Record<RuleLine, string[]>;
 export type LineRulesResult = {
-  rules: LineRules; defaults: LineRules; columns: Record<RuleLine, "department" | "category">;
-  seen: Record<"department" | "category", { name: string; rows: number }[]>;
+  rules: LineRules; defaults: LineRules; columns: Record<RuleLine, "department" | "category" | "item_name">;
+  seen: Record<"department" | "category" | "item_name", { name: string; rows: number }[]>;
 };
 export const getLineRules = () => request<LineRulesResult>("/admin/settings/line-rules");
 export const saveLineRules = (rules: LineRules) =>
@@ -260,3 +260,22 @@ export async function downloadTemplate(kind: string, fileName: string) {
 export async function sampleSalesFile(): Promise<File> {
   return new File([await fetchFile("/admin/uploads/sample/sales")], "sample_sales.xlsx");
 }
+
+// ---------- Beauty screen (docs/api.md: GET /beauty/overview)
+export type BeautyLine = "cosmetics" | "must" | "tsf";
+export type BeautyFig = { sales: number; target: number | null; month_sales: number; last_same_days: number; advisors: number };
+export type BeautyBranch = {
+  id: number; name: string; area_id: number; area: string; sector_id: number; sector: string;
+  lines?: Record<BeautyLine, BeautyFig>;
+  kpi?: { inv: number; items: number; ksales: number; a_inv: number; a_items: number; a_ksales: number };
+};
+export type BeautyAdvisor = { code: string; name: string; branch_id: number; lines: Record<BeautyLine, number>; inv: number; items: number; ksales: number };
+export type BeautyOverview = {
+  through: string | null;
+  period?: { kind: "month" | "quarter"; key: string; start: string; end: string; days: number; elapsed: number };
+  month?: { days: number; elapsed: number };
+  branches: BeautyBranch[];
+  daily?: ({ date: string } & Record<string, number>)[];
+  advisors: BeautyAdvisor[];
+};
+export const beautyOverview = (period: "month" | "quarter") => request<BeautyOverview>(`/beauty/overview?period=${period}`);

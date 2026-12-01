@@ -1,0 +1,36 @@
+/* Beauty screen: pieces the manager screen (sales.css, .sv) does not have. Values from Beauty.dc.html. */
+.sv .bar.bt-stack { display: flex; flex-direction: column; overflow: hidden; background: none; }
+.bt-stack > span:first-child { flex: 1; }
+.bt-stack > .rest { background: #E7B4AE; }
+.bt-stack > .need { background: repeating-linear-gradient(135deg,#E9C2BD 0 3px,#F8EAE8 3px 6px); }
+.bt-stack > .adv { background: #B64B43; }
+.bt-tip-adv { color: #F2C9C4; }
+
+.bt-level { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: #F1F0F5; align-self: flex-start; }
+
+.bt-kpi { flex: 1 1 360px; min-width: 0; gap: 14px; }
+.bt-krow { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid #F4F3F7; }
+.bt-krow .nm { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.bt-krow .nm b { font-size: 14px; font-weight: 500; }
+.bt-krow .nm span { font-size: 12px; color: #6E6E7A; }
+.bt-krow .v { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: #6E6E7A; }
+.bt-krow .v b { font-size: 16px; font-weight: 500; color: #16161A; }
+.bt-krow .sv-pill, .bt-dkpi .sv-pill { padding: 3px 8px; font-size: 12px; font-weight: 500; }
+
+.bt-top { flex: 1.6 1 480px; min-width: 0; gap: 10px; }
+.bt-top-h { flex-wrap: wrap; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid #F0EFF4; }
+.bt-all { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: #16161A; color: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer; }
+.bt-adv { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; cursor: pointer; text-align: start; font: inherit; color: inherit; }
+.bt-adv:hover { background: #F6F5F9; }
+.bt-adv .r { width: 22px; font-size: 12px; color: #6E6E7A; }
+.bt-adv .ini { width: 36px; height: 36px; border-radius: 50%; background: #F7E7E5; color: #8E3A33; display: grid; place-items: center; font-size: 14px; font-weight: 600; flex: none; }
+.bt-adv .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bt-adv .nm b { font-size: 14px; font-weight: 500; }
+.bt-adv .nm span { font-size: 12px; color: #6E6E7A; }
+.bt-adv .v { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; }
+.bt-adv .v small { font-size: 11px; color: #6E6E7A; }
+
+.bt-dkpi { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #F4F3F7; font-size: 13px; }
+.sv-dline .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; font-size: 12px; color: #6E6E7A; }
+.sv-dline .g2 span { display: flex; flex-direction: column; gap: 2px; }
+.sv-dline .g2 b { font-weight: 500; color: #16161A; font-size: 13px; }

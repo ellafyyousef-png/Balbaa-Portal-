@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError, Me, clearToken, getToken, login, me, saveToken, stopViewAs, viewingAs } from "./api";
 import AdminPanel from "./admin/AdminPanel";
 import ManagerView from "./sales/ManagerView";
+import BeautyView from "./beauty/BeautyView";
 import { LoadingPage, StatusPage, ViewingBanner } from "./system/System";
 import { sysText } from "./system/text";
 import { Lang, T, Texts } from "./i18n";
@@ -56,9 +57,11 @@ export default function App() {
   if (user?.role === "admin") {
     return <AdminPanel lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
   }
-  // Beauty roles get their own screen later; every other role sees the sales overview.
-  if (user && !["cosmetics_manager", "supervisor"].includes(user.role)) {
-    const view = <ManagerView lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
+  // Beauty roles get the beauty screen; every other role sees the sales overview.
+  if (user) {
+    const view = ["cosmetics_manager", "supervisor"].includes(user.role)
+      ? <BeautyView lang={lang} setLang={setLang} user={user} onSignOut={signOut} />
+      : <ManagerView lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
     return viewing !== null ? <><ViewingBanner lang={lang} name={viewing} onStop={stopViewing} />{view}</> : view;
   }
 

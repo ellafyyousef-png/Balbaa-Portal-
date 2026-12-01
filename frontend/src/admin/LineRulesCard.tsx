@@ -3,7 +3,7 @@ import { getLineRules, LineRules, LineRulesResult, RuleLine, saveLineRules } fro
 import { Lang } from "../i18n";
 import { settingsText } from "./settingsText";
 
-const LINES: RuleLine[] = ["pushing", "must", "cosmetics"];
+const LINES: RuleLine[] = ["pushing", "must", "cosmetics", "tsf"];
 const same = (a: LineRules, b: LineRules) => LINES.every((k) => a[k].join("\n").toLowerCase() === b[k].join("\n").toLowerCase());
 
 /** Settings › Line rules: the department / category names each target line counts. */

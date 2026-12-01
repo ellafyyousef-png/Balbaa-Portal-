@@ -9,6 +9,7 @@ import BranchesTab from "./BranchesTab";
 import TargetsTab from "./TargetsTab";
 import OverviewTab from "./OverviewTab";
 import SettingsView from "./SettingsView";
+import { BeautyBody } from "../beauty/BeautyView";
 import { settingsText } from "./settingsText";
 import "./admin.css";
 
@@ -24,6 +25,8 @@ const ICONS = [
 ];
 const ADMIN_NAV = 5;
 const SETTINGS_NAV = 6;
+const BEAUTY_NAV = 2; // opens the beauty screen inside the admin frame
+const LIVE_NAV = (i: number) => i >= ADMIN_NAV || i === BEAUTY_NAV;
 const TAB_KEYS = ["overview", "uploads", "users", "branches", "targets"] as const;
 type Tab = (typeof TAB_KEYS)[number];
 // Shield icon from the design's Overview "data health" card, reused for the coming-soon tabs.
@@ -97,10 +100,10 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
               <div key={i} style={{ position: "relative" }}>
                 {i === ADMIN_NAV && <p className="side-sep">{t.manage}</p>}
                 <button type="button" className="hz" aria-current={i === nav ? "page" : undefined}
-                  onClick={i >= ADMIN_NAV ? () => setNav(i) : () => showToast(t.soonToast)}>
+                  onClick={LIVE_NAV(i) ? () => setNav(i) : () => showToast(t.soonToast)}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
                   <span>{label}</span>
-                  {i < ADMIN_NAV && <small>{t.soon}</small>}
+                  {!LIVE_NAV(i) && <small>{t.soon}</small>}
                 </button>
               </div>
             ))}
@@ -119,6 +122,11 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           </div>
         </aside>
 
+        {nav === BEAUTY_NAV ? (
+          <main className="adm-main sv">
+            <BeautyBody lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} frame={(main, overlay) => <>{main}{overlay}</>} />
+          </main>
+        ) : (
         <main className="adm-main">
           <header className="adm-head">
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -175,6 +183,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           )}
           </>}
         </main>
+        )}
       </div>
       {toast && (
         <div role="status" className="toast" style={{ transform: `translateX(${ar ? "50%" : "-50%"})` }}>{toast}</div>
