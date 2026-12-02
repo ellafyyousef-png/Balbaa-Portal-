@@ -1,5 +1,7 @@
 """Read admin Excel uploads. Mappings: data/mappings/admin_sheets.md and sales_items.md."""
 import datetime as dt
+from collections import defaultdict
+from collections.abc import Callable
 import hashlib
 import re
 import io
@@ -14,6 +16,8 @@ from app.models import (GLOBAL_ROLES, Area, BeautySeller, Branch, ReplacedSalesL
 from app.normalize import clean_text, name_key, person_key
 from app.security import hash_password
 
+Progress = Callable[[int], None] | None  # called with 0..100 while a sheet is imported
+
 MAX_ERRORS_SHOWN = 50
 
 
@@ -21,11 +25,19 @@ class SheetError(ValueError):
     """The file can't be read at all (wrong format or missing columns)."""
 
 
+def _tick(progress: Progress, pct: int) -> None:
+    if progress is not None:
+        progress(max(0, min(100, int(pct))))
+
+
 def read_sheet(content: bytes, required: list[str]) -> pd.DataFrame:
-    try:
-        df = pd.read_excel(io.BytesIO(content), dtype=str)
-    except Exception as exc:  # noqa: BLE001 - any read failure means a bad file
-        raise SheetError("Can't read the file. Upload an .xlsx file.") from exc
+    try:  # calamine reads a 10 MB sheet about 6 times faster than openpyxl, with the same text values
+        df = pd.read_excel(io.BytesIO(content), dtype=str, engine="calamine")
+    except Exception:  # noqa: BLE001 - fall back to openpyxl before calling the file bad
+        try:
+            df = pd.read_excel(io.BytesIO(content), dtype=str)
+        except Exception as exc:  # noqa: BLE001 - any read failure means a bad file
+            raise SheetError("Can't read the file. Upload an .xlsx file.") from exc
     df.columns = [clean_text(c) or "" for c in df.columns]
     missing = [c for c in required if c not in df.columns]
     if missing:
@@ -38,8 +50,9 @@ def read_sheet(content: bytes, required: list[str]) -> pd.DataFrame:
 BRANCH_COLS = ["كود الفرع", "اسم الفرع", "المنطقة", "القطاع"]
 
 
-def import_branches(db: Session, content: bytes, dry_run: bool = False) -> dict:
+def import_branches(db: Session, content: bytes, dry_run: bool = False, progress: Progress = None) -> dict:
     df = read_sheet(content, BRANCH_COLS)
+    _tick(progress, 50)
     sectors = {s.name: s for s in db.scalars(select(Sector))}
     areas = {a.name: a for a in db.scalars(select(Area))}
     by_code = {b.code: b for b in db.scalars(select(Branch)) if b.code}
@@ -105,7 +118,7 @@ SCOPE_LEVEL = {
 MIN_PASSWORD = 8  # design: at least 8 characters (owner, 2026-12-01)
 
 
-def import_users(db: Session, content: bytes, uploader_id: int | None, dry_run: bool = False) -> dict:
+def import_users(db: Session, content: bytes, uploader_id: int | None, dry_run: bool = False, progress: Progress = None) -> dict:
     """Create or update users by employee code. A plain password is hashed here and never stored.
     An empty password keeps an existing user's password. Users missing from the sheet are left as they are."""
     df = read_sheet(content, USER_COLS)
@@ -181,7 +194,7 @@ def import_users(db: Session, content: bytes, uploader_id: int | None, dry_run: 
 SELLER_COLS = ["كود البائع", "اسم البائع", "كود الفرع"]
 
 
-def import_sellers(db: Session, content: bytes, dry_run: bool = False) -> dict:
+def import_sellers(db: Session, content: bytes, dry_run: bool = False, progress: Progress = None) -> dict:
     """Create or update beauty sellers by code. Sellers missing from the sheet are left as they are."""
     df = read_sheet(content, SELLER_COLS)
     by_code = {b.code: b.id for b in db.scalars(select(Branch)) if b.code}
@@ -249,7 +262,7 @@ def parse_period(raw) -> str | None:
     return None
 
 
-def import_targets(db: Session, content: bytes, dry_run: bool = False) -> dict:
+def import_targets(db: Session, content: bytes, dry_run: bool = False, progress: Progress = None) -> dict:
     """Replace targets by (branch, period): each row sets that branch's lines for that period.
     An empty line cell means no target for that line."""
     df = read_sheet(content, TARGET_KEY_COLS)
@@ -370,13 +383,16 @@ def undo_sales_import(db: Session, imp: SalesImport) -> int:
     return back
 
 
-def import_sales(db: Session, content: bytes, file_name: str, user_id: int | None, dry_run: bool = False) -> dict:
+def import_sales(db: Session, content: bytes, file_name: str, user_id: int | None, dry_run: bool = False,
+                 progress: Progress = None) -> dict:
     file_hash = hashlib.sha256(content).hexdigest()
     old = db.scalar(select(SalesImport).where(SalesImport.file_hash == file_hash))
     if old is not None:
         return {"status": "skipped_duplicate", "import_id": old.id, "dry_run": dry_run}
 
+    _tick(progress, 2)
     df = read_sheet(content, list(SALES_COLS))
+    _tick(progress, 20)
     if DATETIME_COL in df.columns:
         stamps = df[DATETIME_COL]
     elif DATE_COL in df.columns and TIME_COL in df.columns:
@@ -387,7 +403,10 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
 
     branches = {name_key(b.name): b.id for b in db.scalars(select(Branch))}
     lines, errors, unknown = [], [], {}
+    total = max(1, len(df))
     for i, (rec, stamp) in enumerate(zip(df.to_dict("records"), stamps), start=2):
+        if i % 5000 == 0:
+            _tick(progress, 20 + 40 * i / total)  # checking the rows: 20 -> 60
         try:
             branch_name = clean_text(rec["branch"])
             if not branch_name:
@@ -438,21 +457,37 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
     # Replace by (branch, day): a newer file overwrites those days only. The old lines are kept aside so this
     # file can be undone; files it replaced (even partly) can no longer be undone, so their kept lines go.
     pairs = {(ln["branch_id"], ln["sale_date"]) for ln in lines}
-    already, victims = 0, set()
+    by_day: dict[dt.date, list[int]] = defaultdict(list)
     for branch_id, day in pairs:
-        where = (SalesLine.branch_id == branch_id, SalesLine.sale_date == day)
-        if not dry_run:
+        by_day[day].append(branch_id)
+    _tick(progress, 60)
+    if dry_run:  # the preview only counts the days already loaded; nothing is written
+        loaded = db.execute(select(SalesLine.branch_id, SalesLine.sale_date).where(
+            SalesLine.sale_date.between(min(by_day, default=dt.date.min), max(by_day, default=dt.date.min)),
+            SalesLine.branch_id.in_({b for b, _ in pairs})).distinct())
+        already = sum(1 for r in loaded if (r.branch_id, r.sale_date) in pairs)
+        db.rollback()
+    else:
+        # One statement per day (for all its branches) instead of one per branch and day.
+        already, victims = 0, set()
+        for n, (day, bids) in enumerate(sorted(by_day.items()), start=1):
+            where = (SalesLine.sale_date == day, SalesLine.branch_id.in_(bids))
             victims.update(db.scalars(select(SalesLine.import_id).where(*where).distinct()))
             db.execute(insert(ReplacedSalesLine).from_select(
                 ["replaced_by_id", "import_id", *LINE_COLS],
                 select(literal(imp.id), SalesLine.import_id, *[getattr(SalesLine, c) for c in LINE_COLS]).where(*where)))
-        already += db.execute(delete(SalesLine).where(*where)).rowcount > 0
-    if victims:
-        db.execute(delete(ReplacedSalesLine).where(ReplacedSalesLine.replaced_by_id.in_(victims)))
-        db.execute(update(SalesImport).where(SalesImport.id.in_(victims)).values(can_undo=False))
-    if lines:
-        db.execute(insert(SalesLine), [{**ln, "import_id": imp.id} for ln in lines])
-    db.rollback() if dry_run else db.commit()
+            already += len(set(db.scalars(select(SalesLine.branch_id).where(*where).distinct())))
+            db.execute(delete(SalesLine).where(*where))
+            _tick(progress, 60 + 15 * n / len(by_day))  # replacing the days: 60 -> 75
+        if victims:
+            db.execute(delete(ReplacedSalesLine).where(ReplacedSalesLine.replaced_by_id.in_(victims)))
+            db.execute(update(SalesImport).where(SalesImport.id.in_(victims)).values(can_undo=False))
+        chunk = 5000
+        for k in range(0, len(lines), chunk):
+            db.execute(insert(SalesLine), [{**ln, "import_id": imp.id} for ln in lines[k:k + chunk]])
+            _tick(progress, 75 + 25 * (k + chunk) / len(lines))  # saving: 75 -> 100
+        db.commit()
+    _tick(progress, 100)
 
     return {
         "status": "preview" if dry_run else "imported",

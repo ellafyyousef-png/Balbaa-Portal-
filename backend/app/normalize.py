@@ -1,5 +1,6 @@
 import re
 
+_SPACES = re.compile(r"\s+")
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 _LETTERS = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "ـ": None})
 
@@ -8,10 +9,13 @@ def clean_text(value) -> str | None:
     """Trim, collapse spaces and turn Arabic digits into Latin ones. Empty -> None."""
     if value is None:
         return None
-    s = str(value)
-    if s.lower() in ("nan", "nat", "none"):
+    s = value if isinstance(value, str) else str(value)
+    if len(s) <= 4 and s.lower() in ("nan", "nat", "none"):
         return None
-    s = re.sub(r"\s+", " ", s.translate(ARABIC_DIGITS)).strip()
+    s = s.translate(ARABIC_DIGITS)
+    if "  " in s or "\t" in s or "\n" in s or "\r" in s or "\xa0" in s:  # the regex only when needed (sales sheets are big)
+        s = _SPACES.sub(" ", s)
+    s = s.strip()
     return s or None
 
 

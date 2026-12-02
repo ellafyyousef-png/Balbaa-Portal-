@@ -8,6 +8,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.importers import (SheetError, import_branches, import_sales, import_sellers, import_targets, import_users,
                            undo_sales_import)
+from app import jobs
 from app.audit import log
 from app.templates import FILE_NAMES, sample_sales, template
 from app.models import Branch, Role, SalesImport, SalesLine, User
@@ -167,3 +168,39 @@ def upload_days(
             for d in (start + dt.timedelta(days=i) for i in range(days))
         ],
     }
+
+
+# ---------- Background upload jobs (the Uploads tab uses these: percent bar, keeps running across tabs) ----------
+
+_IMPORTERS = {
+    "branches": lambda db, c, name, admin, dry, p: import_branches(db, c, dry, progress=p),
+    "users": lambda db, c, name, admin, dry, p: import_users(db, c, admin.id, dry, progress=p),
+    "targets": lambda db, c, name, admin, dry, p: import_targets(db, c, dry, progress=p),
+    "sellers": lambda db, c, name, admin, dry, p: import_sellers(db, c, dry, progress=p),
+    "sales": lambda db, c, name, admin, dry, p: import_sales(db, c, name, admin.id, dry, progress=p),
+}
+
+
+@router.post("/{kind}/jobs", status_code=status.HTTP_202_ACCEPTED)
+async def start_upload_job(kind: str, file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db),
+                           admin: User = Depends(require_admin)) -> dict:
+    if kind not in _IMPORTERS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown sheet")
+    content, name, admin_id = await _read(file), file.filename or "upload.xlsx", admin.id
+
+    def work(db: Session, progress) -> dict:
+        me = db.get(User, admin_id)
+        result = _IMPORTERS[kind](db, content, name, me, dry_run, progress)
+        if not dry_run and result.get("status") != "skipped_duplicate":
+            log(db, me, "upload", name, kind)
+        return result
+
+    return jobs.start(admin_id, kind, name, dry_run, db.get_bind(), work)
+
+
+@router.get("/jobs/{job_id}")
+def upload_job(job_id: str, admin: User = Depends(require_admin)) -> dict:
+    job = jobs.get(job_id, admin.id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such upload")
+    return job
