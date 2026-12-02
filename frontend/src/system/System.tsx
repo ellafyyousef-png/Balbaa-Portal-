@@ -66,7 +66,7 @@ export function StatusPage({ kind, lang, setLang, who }: LangProps & { kind: "nf
 const BARS = [22, 34, 28, 46, 30, 52, 38, 60, 44, 36, 58, 48, 64, 40, 54, 70, 42, 50, 66, 46, 56, 62, 48, 58];
 
 /** Status card plus skeleton cards (Loading board), shown inside a dashboard's main column. */
-export function LoadingBody({ lang, failed, onRetry }: { lang: Lang; failed?: boolean; onRetry?: () => void }) {
+export function LoadingBody({ lang, failed, onRetry, percent }: { lang: Lang; failed?: boolean; onRetry?: () => void; percent?: number }) {
   const t = sysText[lang];
   const fade = failed ? { opacity: .7 } : undefined;
   return (
@@ -78,7 +78,12 @@ export function LoadingBody({ lang, failed, onRetry }: { lang: Lang; failed?: bo
           </span>
           <div><b>{failed ? t.failT : t.loadingT}</b><span>{failed ? t.failSub : t.loadingSub}</span></div>
         </div>
-        <div className="sys-bar"><div className={failed ? "bad" : "run"} /></div>
+        {percent === undefined || failed ? <div className="sys-bar"><div className={failed ? "bad" : "run"} /></div> : (
+          <div className="sys-pct" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+            <div className="sys-bar"><div style={{ width: Math.max(3, percent) + "%", transition: "width .2s linear" }} /></div>
+            <b dir="ltr">{percent}%</b>
+          </div>
+        )}
         {failed && (
           <div className="sys-fail">
             <span>{t.failBody}</span>

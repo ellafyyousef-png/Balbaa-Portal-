@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { englishCopy } from "../translit";
 import { LineKey, TargetGrid, getTargets } from "../api";
 import { Lang } from "../i18n";
 import "./users.css";
@@ -27,7 +28,8 @@ export default function TargetsTab({ lang }: { lang: Lang }) {
   const [period, setPeriod] = useState<string | undefined>();
   const [sector, setSector] = useState<number | null>(null);
   const [missOnly, setMissOnly] = useState(false);
-  const [data, setData] = useState<TargetGrid | null>(null);
+  const [raw, setData] = useState<TargetGrid | null>(null);
+  const data = useMemo(() => (raw && !ar ? englishCopy(raw) : raw), [raw, ar]);
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => { setFailed(false); getTargets(period).then(setData).catch(() => setFailed(true)); }, [period]);
   useEffect(load, [load]);

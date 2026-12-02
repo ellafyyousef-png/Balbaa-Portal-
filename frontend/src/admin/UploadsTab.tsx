@@ -1,23 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { ApiError, BranchesResult, TargetsResult, DaysResult, downloadTemplate, ImportRow, sampleSalesFile, undoUpload, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
+import { useEffect, useState } from "react";
+import { ApiError, DaysResult, downloadTemplate, ImportRow, sampleSalesFile, undoUpload, uploadDays, RowError } from "../api";
+import { Result, Wired, uploads, useUploads } from "./uploadStore";
+import { translit } from "../translit";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
 import { clock, day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
 import { AdminText, Kind, adminText } from "./text";
 
-type Master = "branches" | "users" | "sellers";
-type Wired = "sales" | "targets" | Master;
 const KINDS: Kind[] = ["sales", "branches", "targets", "users", "sellers"];
 const WIRED: Kind[] = KINDS;
 const TEMPLATE_FILES: Record<Kind, string> = { sales: "sales_template.xlsx", branches: "branches_template.xlsx", targets: "targets_template.xlsx", users: "users_template.xlsx", sellers: "beauty_sellers_template.xlsx" };
-const STEP_MS = 550; // design: one reading step every 550 ms
-
-type Result = { kind: "sales"; data: SalesResult } | { kind: "targets"; data: TargetsResult } | { kind: Master; data: BranchesResult };
-type Up =
-  | { stage: "idle" }
-  | { stage: "reading"; file: File; kind: Wired; step: number; sample?: boolean }
-  | { stage: "preview"; file: File; kind: Wired; result: Result; importing: boolean; sample?: boolean }
-  | { stage: "done"; file: File; kind: Wired };
 
 function errorText(t: AdminText, e: unknown): string {
   const s = e instanceof ApiError ? e.status : -1;
@@ -32,81 +24,28 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
   lang: Lang; data: UploadData; todayIn: boolean | null; late: boolean; deadline: number; onChanged: () => void; toast: (m: string) => void;
 }) {
   const t = adminText(lang);
-  const [kind, setKind] = useState<Wired>("sales");
-  const [up, setUp] = useState<Up>({ stage: "idle" });
+  const { up, kind, percent, error: err } = useUploads();
+  const error = err ? (typeof err === "string" ? err : errorText(t, err)) : null;
   const [drag, setDrag] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // The dry-run answer, kept aside until the reading steps have played.
-  const pending = useRef<{ ok: true; result: Result } | { ok: false } | null>(null);
-  const run = useRef(0);
+  useEffect(() => { uploads.view(true); return () => uploads.view(false); }, []);
 
   // sample: the "Try a sample file" sales file. It is only previewed, never imported.
   const start = (file: File | undefined, sample = false) => {
     setDrag(false);
     if (!file) return;
-    setError(null);
-    if (!file.name.toLowerCase().endsWith(".xlsx")) { setError(t.eType); return; }
-    const id = ++run.current;
-    const k: Wired = sample ? "sales" : kind;
-    pending.current = null;
-    setUp({ stage: "reading", file, kind: k, step: 0, sample });
-    uploadSheet(k, file, true)
-      .then((d) => { if (run.current === id) pending.current = { ok: true, result: { kind: k, data: d } as Result }; })
-      .catch((e) => {
-        if (run.current !== id) return;
-        pending.current = { ok: false };
-        setError(errorText(t, e)); // shown once the reading box closes
-      });
+    if (!file.name.toLowerCase().endsWith(".xlsx")) { uploads.setError(t.eType); return; }
+    uploads.check(file, sample);
   };
-
-  // Reading steps: advance every 550 ms; after the last step, wait for the server, then show the preview.
-  useEffect(() => {
-    if (up.stage !== "reading") return;
-    const timer = window.setInterval(() => {
-      setUp((u) => {
-        if (u.stage !== "reading") return u;
-        if (u.step < 3) return { ...u, step: u.step + 1 };
-        const p = pending.current;
-        if (!p) return u;
-        if (!p.ok) return { stage: "idle" };
-        return { stage: "preview", file: u.file, kind: u.kind, result: p.result, importing: false, sample: u.sample };
-      });
-    }, STEP_MS);
-    return () => window.clearInterval(timer);
-  }, [up.stage]);
-
   const trySample = async () => {
-    setError(null);
-    try { start(await sampleSalesFile(), true); } catch (e) { setError(errorText(t, e)); }
+    uploads.setError(null);
+    try { start(await sampleSalesFile(), true); } catch (e) { uploads.setError(e); }
   };
   const template = async (k: Kind) => {
     try { await downloadTemplate(k, TEMPLATE_FILES[k]); toast(t.tplToast(t.kinds[k])); } catch { toast(t.tplFailed); }
   };
-
-  const cancel = () => { run.current++; pending.current = null; setError(null); setUp({ stage: "idle" }); };
-
-  const doImport = async () => {
-    if (up.stage !== "preview" || up.importing) return;
-    const { file, kind: k } = up;
-    const id = run.current;
-    setError(null);
-    setUp({ ...up, importing: true });
-    try {
-      const d = await uploadSheet(k, file);
-      if (run.current !== id) return;
-      if (k === "sales" && (d as SalesResult).status === "skipped_duplicate") {
-        setUp({ stage: "preview", file, kind: k, result: { kind: "sales", data: d as SalesResult }, importing: false });
-        return;
-      }
-      setUp({ stage: "done", file, kind: k });
-      toast(t.importedD(t.kinds[k]));
-      onChanged();
-    } catch (e) {
-      if (run.current !== id) return;
-      setError(errorText(t, e));
-      setUp((u) => (u.stage === "preview" ? { ...u, importing: false } : u));
-    }
-  };
+  const cancel = () => uploads.cancel();
+  const doImport = () => uploads.importNow();
+  const step = Math.min(3, Math.floor(percent / 25));
 
   return (
     <>
@@ -136,7 +75,7 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
                     const wired = WIRED.includes(k);
                     return (
                       <button key={k} type="button" className={"seg-btn" + (kind === k ? " on" : "")} aria-pressed={kind === k}
-                        disabled={!wired} onClick={() => { setKind(k as Wired); setError(null); }}>
+                        disabled={!wired} onClick={() => uploads.setKind(k as Wired)}>
                         {t.kinds[k]}
                         {!wired && <span className="soon-pill">{t.soon}</span>}
                       </button>
@@ -174,18 +113,18 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
                 <b>{t.reading}</b>
                 <span className="muted ltr">{up.file.name}</span>
               </div>
-              <div className="bar"><div style={{ width: Math.min(4, up.step + 1) * 25 + "%" }} /></div>
+              <Progress lang={lang} percent={percent} />
               <ol className="steps">
                 {t.readSteps.map((label, i) => {
-                  const cls = i < up.step ? "done" : i === up.step ? "cur" : "";
-                  return <li key={i} className={cls}><span aria-hidden="true">{i < up.step ? "✓" : iso(lang, String(i + 1))}</span>{label}</li>;
+                  const cls = i < step ? "done" : i === step ? "cur" : "";
+                  return <li key={i} className={cls}><span aria-hidden="true">{i < step ? "✓" : iso(lang, String(i + 1))}</span>{label}</li>;
                 })}
               </ol>
             </div>
           )}
 
           {up.stage === "preview" && (
-            <Preview t={t} lang={lang} file={up.file} result={up.result} importing={up.importing} sample={!!up.sample} onImport={doImport} onCancel={cancel} />
+            <Preview t={t} lang={lang} file={up.file} result={up.result} importing={up.importing} percent={percent} sample={!!up.sample} onImport={doImport} onCancel={cancel} />
           )}
 
           {up.stage === "done" && (
@@ -219,8 +158,8 @@ function BadRows({ t, lang, bad, errors }: { t: AdminText; lang: Lang; bad: numb
   );
 }
 
-function Preview({ t, lang, file, result, importing, sample, onImport, onCancel }: {
-  t: AdminText; lang: Lang; file: File; result: Result; importing: boolean; sample: boolean; onImport: () => void; onCancel: () => void;
+function Preview({ t, lang, file, result, importing, percent, sample, onImport, onCancel }: {
+  t: AdminText; lang: Lang; file: File; result: Result; importing: boolean; percent: number; sample: boolean; onImport: () => void; onCancel: () => void;
 }) {
   const sep = lang === "ar" ? "، " : ", ";
   let stats: [string, string][] = [];
@@ -288,6 +227,7 @@ function Preview({ t, lang, file, result, importing, sample, onImport, onCancel 
       {notes.map((n, i) => <div key={i} className={"pv-note " + n.cls}><b aria-hidden="true">{n.mark}</b><span>{n.text}</span></div>)}
       <BadRows t={t} lang={lang} bad={bad.n} errors={bad.errors} />
       {sample && <div className="pv-note ok" role="status"><b aria-hidden="true">i</b><span>{t.sampleNote}</span></div>}
+      {importing && <div role="status" className="importing"><b>{t.importingT}</b><Progress lang={lang} percent={percent} /></div>}
       <div className="actions">
         {!dup && !sample && (
           <button type="button" className="b-primary b-dark" onClick={onImport} disabled={importing}>
@@ -297,6 +237,16 @@ function Preview({ t, lang, file, result, importing, sample, onImport, onCancel 
         )}
         <button type="button" className="b-second" onClick={onCancel} disabled={importing}>{sample ? t.close : t.cancel}</button>
       </div>
+    </div>
+  );
+}
+
+/** A bar with the percent the server reports. */
+export function Progress({ lang, percent }: { lang: Lang; percent: number }) {
+  return (
+    <div className="pct" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <div className="bar"><div style={{ width: Math.max(2, percent) + "%" }} /></div>
+      <b dir="ltr">{iso(lang, String(percent))}%</b>
     </div>
   );
 }
@@ -433,7 +383,7 @@ function History({ t, lang, data, onRetry, onChanged, toast }:
                   <td>{t.kinds.sales}</td>
                   <td>{range(lang, h.date_from, h.date_to, false)}</td>
                   <td className="rows">{h.rows_ok ? fmtN(lang, h.rows_ok) : "—"}</td>
-                  <td>{h.imported_by ?? "—"}</td>
+                  <td>{h.imported_by ? (lang === "ar" ? h.imported_by : translit(h.imported_by)) : "—"}</td>
                   <td>{when(lang, h.imported_at, { today: t.today, yesterday: t.yesterday })}</td>
                   <td>
                     <span className={"pill " + ST_PILL[h.status]}>{h.status === "imported" ? t.stImported : h.status === "replaced" ? t.stReplaced : t.stUndone}</span>

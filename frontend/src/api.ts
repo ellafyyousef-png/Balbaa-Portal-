@@ -106,6 +106,18 @@ export function uploadSheet<K extends "sales" | "branches" | "users" | "targets"
     `/admin/uploads/${kind}${dryRun ? "?dry_run=true" : ""}`, { method: "POST", body });
 }
 
+export type UploadJob = {
+  id: string; kind: string; file_name: string; dry_run: boolean; state: "running" | "done" | "failed"; percent: number;
+  result: unknown; error: { status: number; detail: string } | null;
+};
+/** Start a check (dryRun) or an import in the background; the server answers at once with the job. */
+export function startUploadJob(kind: "sales" | "branches" | "users" | "targets" | "sellers", file: File, dryRun = false) {
+  const body = new FormData();
+  body.append("file", file);
+  return request<UploadJob>(`/admin/uploads/${kind}/jobs${dryRun ? "?dry_run=true" : ""}`, { method: "POST", body });
+}
+export const uploadJob = (id: string) => request<UploadJob>(`/admin/uploads/jobs/${id}`);
+
 export type ImportRow = {
   id: number; file_name: string; imported_at: string; imported_by: string | null;
   date_from: string | null; date_to: string | null; rows_ok: number; rows_bad: number; unknown_branches: string[];

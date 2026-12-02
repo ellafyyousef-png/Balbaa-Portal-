@@ -1,6 +1,7 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { englishCopy } from "../translit";
 import { Period, usePeriodData } from "../usePeriodData";
 import { Decision, LineKey, Me, Overview, Rec, myDecisions, recommend, recordDecision, salesOverview, undoDecision } from "../api";
 import { Lang, T } from "../i18n";
@@ -56,8 +57,12 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const savePrio = (v: typeof prio) => { setPrio(v); try { localStorage.setItem(prioKey, JSON.stringify(v)); } catch { /* storage off */ } };
   const [adding, setAdding] = useState(false);
   // decision engine: recommended actions (null = not available, fall back to the design's rules) and today's decisions
-  const [recs, setRecs] = useState<{ items: Rec[]; learned: number } | null>(null);
-  const [decs, setDecs] = useState<Decision[]>([]);
+  const [recsRaw, setRecs] = useState<{ items: Rec[]; learned: number } | null>(null);
+  const [decsRaw, setDecs] = useState<Decision[]>([]);
+  // English mode: names from the data in English letters (the owner's choice, 2026-12-02).
+  const en = lang === "en";
+  const recs = useMemo(() => (en && recsRaw ? englishCopy(recsRaw) : recsRaw), [en, recsRaw]);
+  const decs = useMemo(() => (en ? englishCopy(decsRaw) : decsRaw), [en, decsRaw]);
   useEffect(() => {
     recommend().then((r) => setRecs({ items: r.items, learned: r.learned_from })).catch(() => setRecs(null));
     myDecisions().then(setDecs).catch(() => setDecs([]));
@@ -73,7 +78,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer]);
 
-  const { data, failed, load } = usePeriodData<Overview>(period, salesOverview);
+  const { data: rawData, failed, load, percent } = usePeriodData<Overview>(period, salesOverview, "sales");
+  const data = useMemo(() => (en && rawData ? englishCopy(rawData) : rawData), [en, rawData]);
   const showToast = (m: string) => { setToast(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 2600); };
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -152,7 +158,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   );
 
   if (failed) return shell(<LoadingBody lang={lang} failed onRetry={load} />);
-  if (!data) return shell(<LoadingBody lang={lang} />);
+  if (!data) return shell(<LoadingBody lang={lang} percent={percent} />);
   if (!data.through || !data.period || !data.month) return shell(<section className="card sv-card"><p className="sv-muted">{t.noData}</p></section>);
 
   const P = data.period, MO = data.month, q = P.kind === "quarter";

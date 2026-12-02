@@ -182,3 +182,21 @@
 .adm .b-undo { min-height: 34px; padding: 0 10px; border: 1px solid #E6E5EC; border-radius: 10px; background: #FFFFFF; font-size: 12px; cursor: pointer; }
 .adm .tpl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .adm .tpl-row .muted { font-size: 12px; }
+
+/* Percent bar for uploads (and screen loading): the server's percent, eased between polls. */
+.pct { display: flex; align-items: center; gap: 12px; }
+.pct .bar { flex: 1; }
+.pct .bar > div { animation: none; transition: width .4s ease; }
+.pct > b { min-width: 44px; text-align: end; font-weight: 500; font-variant-numeric: tabular-nums; }
+.importing { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #F8F7FB; }
+.importing b { font-weight: 500; }
+
+/* Side menu "Admin panel": busy while a file is checked or imported, then a dot until Uploads is opened. */
+.adm .adm-side .hz { position: relative; }
+.adm .adm-side .hz.nav-busy svg { animation: navBusy 1.2s ease-in-out infinite; }
+.adm .adm-side .hz.nav-new { animation: navNew 1.6s ease-in-out infinite; }
+.nav-dot { position: absolute; inset-inline-end: 12px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+.adm .adm-side .hz[aria-current="page"] .nav-dot { background: #B64B43; box-shadow: 0 0 0 3px rgba(182,75,67,.25); }
+@keyframes navBusy { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes navNew { 0%, 100% { background: transparent; } 50% { background: rgba(255,255,255,.22); } }
+@media (prefers-reduced-motion: reduce) { .adm .adm-side .hz.nav-busy svg, .adm .adm-side .hz.nav-new { animation: none; } }

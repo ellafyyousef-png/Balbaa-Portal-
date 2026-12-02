@@ -1,4 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { englishCopy } from "../translit";
 import { Account, AccountsResult, ApiError, Me, addAccount, deleteAccount, editAccount, listAccounts, setAccountPassword, startViewAs, viewAsToken } from "../api";
 import { Lang, T } from "../i18n";
 import { usersText } from "./usersText";
@@ -19,7 +20,10 @@ export default function UsersTab({ lang, user, toast }: { lang: Lang; user: Me; 
   const roles = T[lang].roles;
   const ar = lang === "ar";
   const num = (n: number) => (ar ? "⁦" + n + "⁩" : String(n));
-  const [data, setData] = useState<AccountsResult | null>(null);
+  const [raw, setData] = useState<AccountsResult | null>(null);
+  // English mode shows names in English letters; edits always send the stored (Arabic) name.
+  const data = useMemo(() => (raw && !ar ? englishCopy(raw) : raw), [raw, ar]);
+  const storedName = (code: string) => raw?.users.find((x) => x.code === code)?.name ?? "";
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState("");
   const [roleF, setRoleF] = useState("all");
@@ -64,7 +68,7 @@ export default function UsersTab({ lang, user, toast }: { lang: Lang; user: Me; 
 
   const toggle = (u: Account) => run(async () => {
     const on = !u.active;
-    replace(await editAccount(u.code, { name: u.name, role: u.role, scope_id: u.scope?.id ?? null, active: on }));
+    replace(await editAccount(u.code, { name: storedName(u.code), role: u.role, scope_id: u.scope?.id ?? null, active: on }));
     toast(t.toggled(u.name, on));
   });
 
@@ -207,7 +211,7 @@ export default function UsersTab({ lang, user, toast }: { lang: Lang; user: Me; 
                     <td><span title={iss ? iss[1] : ""} className={"pill " + (!u.active ? "p-mute" : iss ? "p-bad" : "p-good")}>{!u.active ? t.disabledW : iss ? iss[0] : t.ok}</span></td>
                     <td><label className="us-switch"><input type="checkbox" role="switch" aria-label={t.active + " · " + u.name} checked={u.active} disabled={self || busy} onChange={() => toggle(u)} /><span aria-hidden="true" className="us-track" /><span aria-hidden="true" className="us-knob" /></label></td>
                     <td className="us-acts"><span>
-                      <button type="button" className="b-small" onClick={() => setModal({ kind: "user", editing: true, code: u.code, name: u.name, role: u.role, scope: u.scope && data.scope_level[u.role] === u.scope.level ? String(u.scope.id) : "", pw: "", pw2: "", active: u.active, tried: false })}>{t.editW}</button>
+                      <button type="button" className="b-small" onClick={() => setModal({ kind: "user", editing: true, code: u.code, name: storedName(u.code), role: u.role, scope: u.scope && data.scope_level[u.role] === u.scope.level ? String(u.scope.id) : "", pw: "", pw2: "", active: u.active, tried: false })}>{t.editW}</button>
                       <button type="button" className="b-small" onClick={() => setModal({ kind: "pw", code: u.code, pw: "", pw2: "", show: false, tried: false })}>{t.pwW}</button>
                       {u.active && !u.issue && u.role !== "admin" && (
                         <button type="button" className="b-small" onClick={() => run(async () => {

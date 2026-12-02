@@ -10,6 +10,7 @@ import TargetsTab from "./TargetsTab";
 import OverviewTab from "./OverviewTab";
 import SettingsView from "./SettingsView";
 import { BeautyBody } from "../beauty/BeautyView";
+import { uploads, useUploads } from "./uploadStore";
 import { settingsText } from "./settingsText";
 import "./admin.css";
 
@@ -77,6 +78,13 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
     }
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
+  // An import can finish while the admin is on another tab or screen: refresh, say so, and mark the menu item.
+  const { unseen, up } = useUploads();
+  useEffect(() => {
+    uploads.onImported((k) => { refresh(); showToast(t.importedD(t.kinds[k])); });
+    return () => uploads.onImported(null);
+  }, [refresh, showToast, t]);
+  const busy = up.stage === "reading" || (up.stage === "preview" && up.importing);
 
   const today = todayIso();
   const todayIn = data.days ? data.days.days.some((d) => d.date === today && d.branches_loaded > 0) : null;
@@ -99,11 +107,12 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
             {t.nav.map((label, i) => (
               <div key={i} style={{ position: "relative" }}>
                 {i === ADMIN_NAV && <p className="side-sep">{t.manage}</p>}
-                <button type="button" className="hz" aria-current={i === nav ? "page" : undefined}
+                <button type="button" className={"hz" + (i === ADMIN_NAV && (unseen || busy) ? (unseen ? " nav-new" : " nav-busy") : "")} aria-current={i === nav ? "page" : undefined}
                   onClick={LIVE_NAV(i) ? () => setNav(i) : () => showToast(t.soonToast)}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
                   <span>{label}</span>
                   {!LIVE_NAV(i) && <small>{t.soon}</small>}
+                  {i === ADMIN_NAV && unseen && <i className="nav-dot" aria-label={t.importedT} />}
                 </button>
               </div>
             ))}

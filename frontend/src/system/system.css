@@ -56,3 +56,7 @@
 .sys-viewing > span { flex: 1 1 300px; }
 .sys-viewing button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer; }
 .sys-viewing-wrap + .adm { padding-top: 16px; }
+.sys-pct { display: flex; align-items: center; gap: 12px; }
+.sys-pct .sys-bar { flex: 1; }
+.sys-pct .sys-bar > div { background: #16161A; }
+.sys-pct > b { min-width: 44px; text-align: end; font-weight: 500; font-variant-numeric: tabular-nums; }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { englishCopy } from "../translit";
 import { AdminOverview, LogRow, getAdminOverview, getChangeLog } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
@@ -63,9 +64,11 @@ export default function OverviewTab({ lang, data, late, refreshedAt, goTo }:
   const t = TX[lang];
   const ar = lang === "ar";
   const n = (x: number) => iso(lang, String(x));
-  const [ov, setOv] = useState<AdminOverview | null>(null);
+  const [ovRaw, setOv] = useState<AdminOverview | null>(null);
+  const ov = useMemo(() => (ovRaw && !ar ? englishCopy(ovRaw) : ovRaw), [ovRaw, ar]);
   const [failed, setFailed] = useState(false);
-  const [logRows, setLogRows] = useState<LogRow[]>([]);
+  const [logRaw, setLogRows] = useState<LogRow[]>([]);
+  const logRows = useMemo(() => (ar ? logRaw : englishCopy(logRaw)), [logRaw, ar]);
   const load = useCallback(() => {
     setFailed(false);
     getAdminOverview().then(setOv).catch(() => setFailed(true));

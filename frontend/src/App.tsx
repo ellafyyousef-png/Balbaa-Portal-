@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, Me, clearToken, getToken, login, me, saveToken, stopViewAs, viewingAs } from "./api";
 import AdminPanel from "./admin/AdminPanel";
+import { translit } from "./translit";
 import ManagerView from "./sales/ManagerView";
 import BeautyView from "./beauty/BeautyView";
 import { LoadingPage, StatusPage, ViewingBanner } from "./system/System";
@@ -48,20 +49,22 @@ export default function App() {
     setUser(null);
   };
 
+  // English mode: the signed-in name in English letters too (display only; the account keeps its Arabic name).
+  const shown = user && lang === "en" ? { ...user, name: translit(user.name) } : user;
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
-  const who = user ? sysText[lang].who(user.name, t.roles[user.role] ?? user.role) : undefined;
+  const who = shown ? sysText[lang].who(shown.name, t.roles[shown.role] ?? shown.role) : undefined;
   if (path !== "/" && path !== "/admin") return <StatusPage kind="nf" lang={lang} setLang={setLang} who={who} />;
   if (checking) return <LoadingPage lang={lang} setLang={setLang} />;
   if (path === "/admin" && user && user.role !== "admin") return <StatusPage kind="fb" lang={lang} setLang={setLang} who={who} />;
 
   if (user?.role === "admin") {
-    return <AdminPanel lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
+    return <AdminPanel lang={lang} setLang={setLang} user={shown!} onSignOut={signOut} />;
   }
   // Beauty roles get the beauty screen; every other role sees the sales overview.
   if (user) {
     const view = ["cosmetics_manager", "supervisor"].includes(user.role)
-      ? <BeautyView lang={lang} setLang={setLang} user={user} onSignOut={signOut} />
-      : <ManagerView lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
+      ? <BeautyView lang={lang} setLang={setLang} user={shown!} onSignOut={signOut} />
+      : <ManagerView lang={lang} setLang={setLang} user={shown!} onSignOut={signOut} />;
     return viewing !== null ? <><ViewingBanner lang={lang} name={viewing} onStop={stopViewing} />{view}</> : view;
   }
 
@@ -84,7 +87,7 @@ export default function App() {
               {checking ? (
                 <p className="sub">{t.loading}</p>
               ) : user ? (
-                <Profile t={t} user={user} onSignOut={signOut} />
+                <Profile t={t} user={shown!} onSignOut={signOut} />
               ) : (
                 <LoginForm t={t} expired={expired} onDone={(u) => { setExpired(false); setUser(u); }} />
               )}

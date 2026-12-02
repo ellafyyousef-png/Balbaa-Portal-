@@ -1,7 +1,8 @@
 // Beauty screen (beauty manager, beauty supervisor; the admin opens it from "Beauty" in the side menu). Layout, copy
 // and logic ported from the owner's design (Beauty.dc.html); numbers come from GET /beauty/overview, already limited
 // to the user's scope. Advisors = the beauty sellers sheet.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { englishCopy } from "../translit";
 import { BeautyAdvisor, BeautyBranch, BeautyLine, BeautyOverview, Me, beautyOverview } from "../api";
 import { Lang } from "../i18n";
 import { day, headerDate, iso, throughDate } from "../admin/format";
@@ -54,7 +55,8 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
   const toast = useCallback((m: string) => { setToastMsg(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToastMsg(null), 2600); }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const { data, failed, load } = usePeriodData<BeautyOverview>(period, beautyOverview);
+  const { data: rawData, failed, load, percent } = usePeriodData<BeautyOverview>(period, beautyOverview, "beauty");
+  const data = useMemo(() => (lang === "en" && rawData ? englishCopy(rawData) : rawData), [lang, rawData]);
   const closeAll = () => { setDlg(false); setPick(null); };
   const open = (lv: "adv" | "br", p: string | null = null) => { setDlg(true); setLevel(lv); setPick(p); setSort("0"); };
   useEffect(() => {
@@ -106,7 +108,7 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
   const toastEl = toastMsg && <div role="status" className="toast" style={{ transform: `translateX(${ar ? "50%" : "-50%"})` }}>{toastMsg}</div>;
 
   if (failed) return frame(<>{header}<LoadingBody lang={lang} failed onRetry={load} /></>, toastEl, toast);
-  if (!data) return frame(<>{header}<LoadingBody lang={lang} /></>, toastEl, toast);
+  if (!data) return frame(<>{header}<LoadingBody lang={lang} percent={percent} /></>, toastEl, toast);
   if (!data.through || !data.period) return frame(<>{header}<section className="card sv-card"><p className="sv-muted">{t.noData}</p></section></>, toastEl, toast);
 
   const P = data.period, isQ = P.kind === "quarter";

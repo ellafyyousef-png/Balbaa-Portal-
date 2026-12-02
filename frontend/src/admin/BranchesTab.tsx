@@ -1,4 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { englishCopy } from "../translit";
 import { ApiError, StructureResult, addBranch, editBranch, getStructure, moveBranch } from "../api";
 import { Lang } from "../i18n";
 import { branchesText } from "./branchesText";
@@ -16,7 +17,9 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
   const iso = (s: string | number) => (ar ? "⁦" + s + "⁩" : String(s));
   const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
   const [month, setMonth] = useState<string | undefined>();
-  const [data, setData] = useState<StructureResult | null>(null);
+  const [raw, setData] = useState<StructureResult | null>(null);
+  const data = useMemo(() => (raw && !ar ? englishCopy(raw) : raw), [raw, ar]);
+  const storedName = (id: number) => raw?.sectors.flatMap((s) => s.areas.flatMap((a) => a.branches)).find((x) => x.id === id)?.name ?? "";
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [modal, setModal] = useState<Modal>(null);
@@ -172,7 +175,7 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
                             <span className="br-b-t"><span>{b.name}</span><span>{iso(b.code ?? "—")} · {b.target !== null ? iso(fmt(b.target)) + " " + t.egp : "—"}</span></span>
                             {b.target === null && <span className="br-flag p-bad">{t.flagNoT}</span>}
                             {!b.has_sales && <span className="br-flag p-warn">{t.flagNoS}</span>}
-                            <button type="button" className="b-small" onClick={() => setModal({ kind: "branch", id: b.id, code: b.code ?? "", name: b.name, sector: String(s.id), area: String(a.id), tried: false })}>{t.editW}</button>
+                            <button type="button" className="b-small" onClick={() => setModal({ kind: "branch", id: b.id, code: b.code ?? "", name: storedName(b.id), sector: String(s.id), area: String(a.id), tried: false })}>{t.editW}</button>
                             <button type="button" className="b-small" onClick={() => {
                               const first = data.sectors.flatMap((x) => x.areas).find((x) => x.id !== a.id);
                               setModal({ kind: "move", id: b.id, to: first ? String(first.id) : "" });
