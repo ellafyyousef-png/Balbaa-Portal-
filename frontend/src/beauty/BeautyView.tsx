@@ -10,6 +10,7 @@ import { LoadingBody } from "../system/System";
 import "../admin/admin.css";
 import "../sales/sales.css";
 import "./beauty.css";
+import { Period, usePeriodData } from "../usePeriodData";
 
 const ICONS = [
   "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z",
@@ -22,7 +23,6 @@ const SPARK = "M12 3l1.9 5.6L19.5 10.5 13.9 12.4 12 18l-1.9-5.6L4.5 10.5l5.6-1.9
 const LINES: BeautyLine[] = ["cosmetics", "must", "tsf"];
 const UNIT: Record<BeautyLine, "egp" | "pcs"> = { cosmetics: "egp", must: "pcs", tsf: "pcs" };
 const GLOBAL = ["admin", "top_management", "owner", "cosmetics_manager"];
-type Period = "month" | "quarter";
 type Row = BeautyBranch & { lines: NonNullable<BeautyBranch["lines"]>; kpi: NonNullable<BeautyBranch["kpi"]> };
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
@@ -42,8 +42,6 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
   const ar = lang === "ar";
   const [period, setPeriod] = useState<Period>("month");
   const [line, setLine] = useState<BeautyLine>("cosmetics");
-  const [data, setData] = useState<BeautyOverview | null>(null);
-  const [failed, setFailed] = useState(false);
   const [chip, setChip] = useState(-1);
   const [hover, setHover] = useState(-1);
   const [dlg, setDlg] = useState(false);
@@ -56,8 +54,7 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
   const toast = useCallback((m: string) => { setToastMsg(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToastMsg(null), 2600); }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const load = useCallback(() => { setFailed(false); beautyOverview(period).then(setData).catch(() => setFailed(true)); }, [period]);
-  useEffect(load, [load]);
+  const { data, failed, load } = usePeriodData<BeautyOverview>(period, beautyOverview);
   const closeAll = () => { setDlg(false); setPick(null); };
   const open = (lv: "adv" | "br", p: string | null = null) => { setDlg(true); setLevel(lv); setPick(p); setSort("0"); };
   useEffect(() => {

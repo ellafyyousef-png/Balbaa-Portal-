@@ -16,7 +16,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import GLOBAL_ROLES, Area, BeautySeller, Branch, Role, SalesLine, Sector, Target, User
 from app.normalize import person_key
-from app.routers.sales import LINE_VALUE, _amount, _filter, _num, _period, _same_days_last_month
+from app.routers.sales import LINE_VALUE, _amount, _filter, _invoice_counts, _num, _period, _same_days_last_month
 from app.scope import allowed_branch_ids
 
 router = APIRouter(prefix="/beauty", tags=["beauty"])
@@ -49,12 +49,18 @@ def _by_branch(db: Session, ids: list[int], start: dt.date, end: dt.date, adv: l
                 cols += [func.sum(0).label(prefix + k) for k in ("inv", "items", "ksales")]
                 continue
             both = and_(sale, cos, *([extra] if extra is not None else []))
-            cols += [func.count(func.distinct(case((both, SalesLine.invoice_no)))).label(prefix + "inv"),
+            cols += [func.sum(0).label(prefix + "inv"),  # filled in below, counted per invoice
                      func.coalesce(func.sum(case((both, 1), else_=0)), 0).label(prefix + "items"),
                      func.coalesce(func.sum(case((both, SalesLine.net_amount), else_=0)), 0).label(prefix + "ksales")]
     q = (select(*cols).where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, end))
          .group_by(SalesLine.branch_id))
-    return {r.branch_id: r for r in db.execute(q)}
+    out = {r.branch_id: r._asdict() for r in db.execute(q)}
+    if kpi:
+        inv = _invoice_counts(db, [SalesLine.branch_id], [SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, end),
+                              SalesLine.is_return.is_(False), _filter("cosmetics")], is_adv)
+        for bid, row in out.items():
+            row["inv"], row["a_inv"] = inv.get((bid,), (0, 0))
+    return out
 
 
 def _amount_if(line: str, is_adv):
@@ -109,7 +115,7 @@ def overview(
         return _num(sum(parts)) if period == "quarter" and all(p is not None for p in parts) else None
 
     def g(row, col) -> float:
-        return _num(getattr(row, col)) if row is not None else 0.0
+        return _num(row[col]) if row is not None else 0.0
 
     out = []
     for b in base:
@@ -148,11 +154,12 @@ def _advisors(db: Session, ids: list[int], start: dt.date, end: dt.date, adv: li
         sale = SalesLine.is_return.is_(False)
         cos = and_(sale, _filter("cosmetics"))
         q = (select(SalesLine.branch_id, name.label("seller"), *[_amount(ln).label(ln) for ln in LINES],
-                    func.count(func.distinct(case((cos, SalesLine.invoice_no)))).label("inv"),
                     func.coalesce(func.sum(case((cos, 1), else_=0)), 0).label("items"),
                     func.coalesce(func.sum(case((cos, SalesLine.net_amount), else_=0)), 0).label("ksales"))
              .where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, end), name.in_(adv))
              .group_by(SalesLine.branch_id, name))
+        inv = _invoice_counts(db, [SalesLine.branch_id, name.label("seller")],
+                              [SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, end), name.in_(adv), cos])
         for r in db.execute(q):
             s = advisors[person_key(r.seller)]
             k = (r.branch_id, s.code)
@@ -160,7 +167,7 @@ def _advisors(db: Session, ids: list[int], start: dt.date, end: dt.date, adv: li
                                      "lines": {ln: 0.0 for ln in LINES}, "inv": 0, "items": 0, "ksales": 0.0})
             for ln in LINES:
                 row["lines"][ln] += _num(getattr(r, ln))
-            row["inv"] += int(r.inv); row["items"] += int(r.items); row["ksales"] += _num(r.ksales)
+            row["inv"] += inv.get((r.branch_id, r.seller), (0, 0))[0]; row["items"] += int(r.items); row["ksales"] += _num(r.ksales)
     have = {code for _, code in out}
     for s in db.scalars(select(BeautySeller).where(BeautySeller.branch_id.in_(ids))):
         if s.code not in have:

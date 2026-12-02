@@ -1,6 +1,7 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Period, usePeriodData } from "../usePeriodData";
 import { Decision, LineKey, Me, Overview, Rec, myDecisions, recommend, recordDecision, salesOverview, undoDecision } from "../api";
 import { Lang, T } from "../i18n";
 import { day, headerDate, iso, throughDate } from "../admin/format";
@@ -19,7 +20,6 @@ const ICONS = [
 const SPARK = "M12 3l1.9 5.6L19.5 10.5 13.9 12.4 12 18l-1.9-5.6L4.5 10.5l5.6-1.9z";
 const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
 const UNIT: Record<LineKey, "egp" | "pcs"> = { total: "egp", pushing: "egp", must: "pcs", cosmetics: "egp" };
-type Period = "month" | "quarter";
 type Sort = "pace" | "sales" | "left";
 type SSort = "sales" | "growth" | "avt" | "noi";
 const GLOBAL = ["admin", "top_management", "owner"];
@@ -36,8 +36,6 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const ar = lang === "ar";
   const [period, setPeriod] = useState<Period>("month");
   const [line, setLine] = useState<LineKey>("total");
-  const [data, setData] = useState<Overview | null>(null);
-  const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number>();
@@ -75,11 +73,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer]);
 
-  const load = useCallback(() => {
-    setFailed(false);
-    salesOverview(period).then(setData).catch(() => setFailed(true));
-  }, [period]);
-  useEffect(load, [load]);
+  const { data, failed, load } = usePeriodData<Overview>(period, salesOverview);
   const showToast = (m: string) => { setToast(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 2600); };
   useEffect(() => () => window.clearTimeout(timer.current), []);
 

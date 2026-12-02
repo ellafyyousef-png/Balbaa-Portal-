@@ -74,6 +74,20 @@ def _sum_by_branch(db: Session, ids: list[int], start: dt.date, end: dt.date) ->
     return {r.branch_id: {ln: Decimal(getattr(r, ln)) for ln in LINES} for r in db.execute(q)}
 
 
+def _invoice_counts(db: Session, keys: list, where: list, flag=None) -> dict[tuple, tuple[int, int]]:
+    """Distinct invoices per key (and how many of them have a line matching flag), counted in two steps: group the
+    lines by invoice first, then count. COUNT(DISTINCT ...) made Postgres sort every line of the period, which
+    is what made the quarter slow."""
+    inner_cols = [*keys, SalesLine.invoice_no]
+    if flag is not None:
+        inner_cols.append(func.max(case((flag, 1), else_=0)).label("f"))
+    inner = select(*inner_cols).where(*where).group_by(*keys, SalesLine.invoice_no).subquery()
+    outer_keys = [inner.c[k.name] for k in keys]
+    flagged = func.coalesce(func.sum(inner.c.f), 0) if flag is not None else func.sum(0)
+    q = select(*outer_keys, func.count().label("n"), flagged.label("f")).group_by(*outer_keys)
+    return {tuple(r[:len(keys)]): (int(r.n), int(r.f or 0)) for r in db.execute(q)}
+
+
 def _sellers(db: Session, ids: list[int], start: dt.date, through: dt.date, lm: tuple[dt.date, dt.date],
              month_start: dt.date) -> list[dict]:
     """One row per (branch, seller): line sales for the period, invoices and item lines (sales only, returns
@@ -84,21 +98,23 @@ def _sellers(db: Session, ids: list[int], start: dt.date, through: dt.date, lm: 
     def grouped(a: dt.date, b: dt.date, extra: bool = False):
         cols = [SalesLine.branch_id, name.label("seller"), *[_amount(ln).label(ln) for ln in LINES]]
         if extra:
-            cols += [func.count(func.distinct(case((sale_only, SalesLine.invoice_no)))).label("invoices"),
-                     func.coalesce(func.sum(case((sale_only, 1), else_=0)), 0).label("items")]
+            cols.append(func.coalesce(func.sum(case((sale_only, 1), else_=0)), 0).label("items"))
         q = (select(*cols).where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(a, b),
                                  SalesLine.seller_name.is_not(None), name != "")
              .group_by(SalesLine.branch_id, name))
         return {(r.branch_id, r.seller): r for r in db.execute(q)}
 
     now = grouped(start, through, extra=True)
+    invoices = _invoice_counts(db, [SalesLine.branch_id, name.label("seller")],
+                               [SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, through),
+                                SalesLine.seller_name.is_not(None), name != "", sale_only])
     month = now if month_start == start else grouped(month_start, through)
     last = grouped(*lm)
     out = []
     for (bid, seller), r in now.items():
         m, lr = month.get((bid, seller)), last.get((bid, seller))
         out.append({
-            "branch_id": bid, "name": seller, "invoices": int(r.invoices), "items": int(r.items),
+            "branch_id": bid, "name": seller, "invoices": invoices.get((bid, seller), (0, 0))[0], "items": int(r.items),
             "lines": {ln: {"sales": _num(getattr(r, ln)), "month_sales": _num(getattr(m, ln)) if m else 0.0,
                            "last_same_days": _num(getattr(lr, ln)) if lr else 0.0} for ln in LINES},
         })
