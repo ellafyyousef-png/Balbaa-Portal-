@@ -63,3 +63,19 @@ def test_tsf_counts_pieces_of_items_named_threesixfive(client, make_user, db):
     assert b1["lines"]["tsf"]["sales"] == 4.0 and b1["lines"]["tsf"]["target"] == 40.0
     s = client.get("/admin/settings/line-rules", headers=h).json()
     assert s["rules"]["tsf"] == ["Threesixfive"] and s["seen"]["item_name"] == [{"name": "Threesixfive", "rows": 2}]
+
+
+def test_advisor_matches_sales_names_with_a_title(client, make_user, db):
+    """The ERP writes sellers as "ا/اية الله مصطفي " or "د / ..."; the beauty sheet has the plain name."""
+    h = admin_headers(client, make_user)
+    rows = [sale("B1", "2026/11/01", "1", 100), sale("B1", "2026/11/01", "2", 60), sale("B1", "2026/11/01", "3", 30)]
+    for r in rows:
+        r[13] = "مستحضرات تجميل"
+    rows[0][16], rows[1][16], rows[2][16] = "ا/اية الله مصطفي ", "د / آية الله مصطفى", "أ - وليد وجيه"
+    upload(client, h, "sales", xlsx(rows, SALES_HEADER))
+    db.add(BeautySeller(code="S9", name="آية الله مصطفى", branch_id=1))
+    db.commit()
+    r = client.get("/beauty/overview", headers=h).json()
+    b1 = next(b for b in r["branches"] if b["name"] == "B1")
+    assert b1["lines"]["cosmetics"]["sales"] == 190.0 and b1["lines"]["cosmetics"]["advisors"] == 160.0
+    assert next(a for a in r["advisors"] if a["code"] == "S9")["lines"]["cosmetics"] == 160.0

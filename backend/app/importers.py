@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (GLOBAL_ROLES, Area, BeautySeller, Branch, ReplacedSalesLine, Role, SalesImport, SalesLine, Sector,
                         Target, User, _SalesLineColumns)
-from app.normalize import clean_text, name_key
+from app.normalize import clean_text, name_key, person_key
 from app.security import hash_password
 
 MAX_ERRORS_SHOWN = 50
@@ -186,7 +186,7 @@ def import_sellers(db: Session, content: bytes, dry_run: bool = False) -> dict:
     df = read_sheet(content, SELLER_COLS)
     by_code = {b.code: b.id for b in db.scalars(select(Branch)) if b.code}
     sellers = {x.code: x for x in db.scalars(select(BeautySeller))}
-    sales_names = {name_key(n) for n in db.scalars(select(SalesLine.seller_name).distinct()) if n}
+    sales_names = {person_key(n) for n in db.scalars(select(SalesLine.seller_name).distinct()) if n}
     created = updated = 0
     errors, seen, no_sales = [], set(), []
 
@@ -201,7 +201,7 @@ def import_sellers(db: Session, content: bytes, dry_run: bool = False) -> dict:
         if branch_code not in by_code:
             errors.append({"row": i, "reason": f"Unknown branch code {branch_code}"}); continue
         seen.add(code)
-        if sales_names and name_key(name) not in sales_names:
+        if sales_names and person_key(name) not in sales_names:
             no_sales.append(name)
         seller = sellers.get(code)
         if seller is None:

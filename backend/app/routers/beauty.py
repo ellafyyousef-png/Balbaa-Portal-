@@ -1,8 +1,8 @@
 """Beauty screen (beauty manager, beauty supervisor, admin): the beauty lines per branch, what the beauty advisors
 (the beauty sellers sheet) sold of them, and how advisors sell compared with the branch (AVT, NOI/T, RSP).
 
-Advisors are matched to sales lines by name (the sales sheet has no seller code), with the same name key as
-branches. Lines follow the admin's line rules (Settings): cosmetics, Cosmo must sale and TSF (both in pieces)."""
+Advisors are matched to sales lines by name (the sales sheet has no seller code), ignoring a title such as
+"د/" or "ا/" that the ERP puts before the name. Lines follow the admin's line rules (Settings): cosmetics, Cosmo must sale and TSF (both in pieces)."""
 import calendar
 import datetime as dt
 from decimal import Decimal
@@ -15,7 +15,7 @@ from app import line_rules
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import GLOBAL_ROLES, Area, BeautySeller, Branch, Role, SalesLine, Sector, Target, User
-from app.normalize import name_key
+from app.normalize import person_key
 from app.routers.sales import LINE_VALUE, _amount, _filter, _num, _period, _same_days_last_month
 from app.scope import allowed_branch_ids
 
@@ -27,11 +27,11 @@ BEAUTY_ROLES = GLOBAL_ROLES | {Role.cosmetics_manager, Role.supervisor}
 
 def _advisor_names(db: Session, ids: list[int], start: dt.date, end: dt.date) -> tuple[list[str], dict[str, BeautySeller]]:
     """Seller names as written in the sales lines that belong to a beauty advisor, and name key -> advisor."""
-    advisors = {name_key(s.name): s for s in db.scalars(select(BeautySeller))}
+    advisors = {person_key(s.name): s for s in db.scalars(select(BeautySeller))}
     seen = db.scalars(select(func.trim(SalesLine.seller_name)).where(
         SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, end), SalesLine.seller_name.is_not(None)
     ).distinct())
-    return [n for n in seen if n and name_key(n) in advisors], advisors
+    return [n for n in seen if n and person_key(n) in advisors], advisors
 
 
 def _by_branch(db: Session, ids: list[int], start: dt.date, end: dt.date, adv: list[str], kpi: bool = False) -> dict:
@@ -154,7 +154,7 @@ def _advisors(db: Session, ids: list[int], start: dt.date, end: dt.date, adv: li
              .where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, end), name.in_(adv))
              .group_by(SalesLine.branch_id, name))
         for r in db.execute(q):
-            s = advisors[name_key(r.seller)]
+            s = advisors[person_key(r.seller)]
             k = (r.branch_id, s.code)
             row = out.setdefault(k, {"code": s.code, "name": s.name, "branch_id": r.branch_id,
                                      "lines": {ln: 0.0 for ln in LINES}, "inv": 0, "items": 0, "ksales": 0.0})
