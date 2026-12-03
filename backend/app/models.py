@@ -119,6 +119,18 @@ class ReplacedSalesLine(_SalesLineColumns, Base):
     replaced_by_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"), index=True)
 
 
+class UnlistedSalesDay(Base):
+    """Size of the sales a file had for a branch name that isn't in the list: one row per (file, name, day).
+    The newest file that is not undone wins for each (name, day), as with live sales lines."""
+    __tablename__ = "unlisted_sales_days"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"), index=True)
+    name: Mapped[str] = mapped_column(String(150))
+    sale_date: Mapped[dt.date] = mapped_column(Date)
+    rows: Mapped[int] = mapped_column(Integer)
+    net_amount: Mapped[Decimal] = mapped_column(Numeric(16, 2))
+
+
 class Target(Base):
     """One target figure: branch × period × line. period is 'YYYY-MM' (month) or 'YYYY-Qn' (quarter).
     A missing quarter is the sum of its months (worked out when read, not stored)."""

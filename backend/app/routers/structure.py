@@ -2,6 +2,8 @@
 files that aren't branches yet, and add / edit / move one branch. Moving keeps all history with the branch
 (owner decision 2026-11-30: no "from a date" split for now)."""
 import datetime as dt
+import difflib
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -9,7 +11,7 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AdminLog, Area, Branch, SalesImport, SalesLine, Sector, Target, User
+from app.models import AdminLog, Area, Branch, SalesImport, SalesLine, Sector, Target, UnlistedSalesDay, User
 from app.normalize import name_key
 from app.audit import log
 from app.routers.admin import require_admin
@@ -44,16 +46,61 @@ def structure(month: str | None = None, db: Session = Depends(get_db), _: User =
                 for b in sorted(a.branches, key=lambda x: x.name)]})
         sectors.append({"id": s.id, "name": s.name, "areas": areas})
 
-    # Names the sales importer couldn't match, newest file first; drop any that now match a branch.
-    known = {name_key(b.name) for b in db.scalars(select(Branch))} | {name_key(b.code) for b in db.scalars(select(Branch)) if b.code}
-    unlisted: dict[str, dict] = {}
-    for imp in db.scalars(select(SalesImport).where(SalesImport.unknown_branches.is_not(None), SalesImport.undone_at.is_(None)).order_by(SalesImport.imported_at.desc())):
+    return {"month": month, "months": months, "sectors": sectors, "unlisted": _unlisted(db)}
+
+
+def _hint(name: str, branches: dict[str, str]) -> dict | None:
+    """A likely match for a name that isn't a branch: 'Moharam 2' next to 'Moharam' is probably a second branch,
+    a near spelling ('Smoha' for 'Smouha') is probably a typo."""
+    key = name_key(name) or ""
+    base = re.sub(r"\s*[\d٠-٩]+$", "", key).strip()
+    if base != key and base in branches:
+        return {"kind": "second", "branch": branches[base]}
+    close = difflib.get_close_matches(key, list(branches), n=1, cutoff=0.75)
+    return {"kind": "typo", "branch": branches[close[0]]} if close else None
+
+
+def _unlisted(db: Session) -> list[dict]:
+    """Branch names in the sales files that aren't branches, biggest net sales first. For each (name, day) the
+    newest file that isn't undone counts, so cumulative daily exports aren't added up twice."""
+    newest = (select(UnlistedSalesDay.name, UnlistedSalesDay.sale_date, UnlistedSalesDay.rows, UnlistedSalesDay.net_amount,
+                     UnlistedSalesDay.import_id,
+                     func.row_number().over(partition_by=(UnlistedSalesDay.name, UnlistedSalesDay.sale_date),
+                                            order_by=UnlistedSalesDay.import_id.desc()).label("rn"))
+              .join(SalesImport, SalesImport.id == UnlistedSalesDay.import_id).where(SalesImport.undone_at.is_(None))
+              .subquery())
+    q = (select(newest.c.name, func.sum(newest.c.rows).label("rows"), func.sum(newest.c.net_amount).label("net"),
+                func.max(newest.c.sale_date).label("last_date"), func.max(newest.c.import_id).label("last_import"))
+         .where(newest.c.rn == 1).group_by(newest.c.name))
+    branches: dict[str, str] = {}
+    for b in db.scalars(select(Branch)):
+        branches[name_key(b.name)] = b.name
+        if b.code:
+            branches.setdefault(name_key(b.code), b.name)
+    out: dict[str, dict] = {}
+    for r in db.execute(q):
+        k = name_key(r.name)
+        if k in branches:
+            continue
+        u = out.setdefault(k, {"name": r.name, "rows": 0, "net": 0.0, "last_date": None, "last_import": 0})
+        u["rows"] += int(r.rows)
+        u["net"] += float(r.net)
+        u["last_date"] = max(filter(None, [u["last_date"], r.last_date.isoformat()]))
+        u["last_import"] = max(u["last_import"], r.last_import)
+    # Files imported before sizes were kept only list the names.
+    for imp in db.scalars(select(SalesImport).where(SalesImport.unknown_branches.is_not(None), SalesImport.undone_at.is_(None))
+                          .order_by(SalesImport.imported_at.desc())):
         for n in imp.unknown_branches.split(", "):
-            if not n or name_key(n) in known:
-                continue
-            u = unlisted.setdefault(n, {"name": n, "files": 0, "last_file": imp.file_name, "last_date": imp.date_to.isoformat() if imp.date_to else None})
-            u["files"] += 1
-    return {"month": month, "months": months, "sectors": sectors, "unlisted": list(unlisted.values())}
+            k = name_key(n)
+            if n and k not in branches and k not in out:
+                out[k] = {"name": n, "rows": None, "net": None, "last_date": imp.date_to.isoformat() if imp.date_to else None,
+                          "last_import": imp.id}
+    files = dict(db.execute(select(SalesImport.id, SalesImport.file_name).where(
+        SalesImport.id.in_({u["last_import"] for u in out.values()}))).all())
+    rows = [{"name": u["name"], "rows": u["rows"], "net": None if u["net"] is None else round(u["net"], 2),
+             "last_date": u["last_date"], "last_file": files.get(u["last_import"], ""), "hint": _hint(u["name"], branches)}
+            for u in out.values()]
+    return sorted(rows, key=lambda u: -(u["net"] if u["net"] is not None else float("-inf")))
 
 
 class BranchIn(BaseModel):

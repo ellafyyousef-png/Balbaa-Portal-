@@ -3,7 +3,7 @@ import io
 import pandas as pd
 from sqlalchemy import func, select
 
-from app.models import Branch, Role, SalesLine
+from app.models import Branch, Role, SalesLine, UnlistedSalesDay
 from tests.conftest import login
 
 SALES_HEADER = ["كود", "كود الصنف", "اسم الصنف", "عبوات", "اجزاء", "الكمية", "سعر البيع", "المجموع",
@@ -70,6 +70,8 @@ def test_sales_upload_flags_unknown_and_bad_rows(client, make_user, db):
     assert body["status"] == "imported"
     assert (body["rows_ok"], body["rows_bad"]) == (2, 1)
     assert body["unknown_branches"] == [{"name": "Nowhere", "rows": 1}]
+    kept = db.execute(select(UnlistedSalesDay.name, UnlistedSalesDay.rows, UnlistedSalesDay.net_amount)).all()
+    assert [(n, r, float(v)) for n, r, v in kept] == [("Nowhere", 1, 45.0)]
     total = db.scalar(select(func.sum(SalesLine.net_amount)))
     assert float(total) == 35
     line = db.scalar(select(SalesLine).where(SalesLine.is_return.is_(False)))

@@ -194,11 +194,13 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
           <span className="eyebrow">{t.unlistedL}</span>
           <span className="card-t">{t.unlistedT}</span>
           <span className="br-unl-d">{data.unlisted.length ? t.unlistedD : t.unlistedNone}</span>
-          {data.unlisted.map((u) => (
-            <div key={u.name} className="br-unl-i">
+          {data.unlisted.map((u, i) => (
+            <div key={raw!.unlisted[i].name} className="br-unl-i">
               <b>{u.name}</b>
-              <span>{t.seenIn(u.files, u.last_file)}</span>
-              <button type="button" className="b-small" onClick={() => newBranch(u.name)}>{t.addAsBranch}</button>
+              <span>{u.rows === null || u.net === null ? t.unlNoSize(u.last_file) : t.unlSize(iso(fmt(u.rows)), iso(fmt(u.net)))}</span>
+              {u.hint && <span className="br-unl-h">{u.hint.kind === "second" ? t.hintSecond(u.hint.branch) : t.hintTypo(u.hint.branch)}</span>}
+              {/* The stored (Arabic) name goes in the form, so the new branch matches the sales files in English mode too. */}
+              <button type="button" className="b-small" onClick={() => newBranch(raw!.unlisted[i].name)}>{t.addAsBranch}</button>
             </div>
           ))}
         </section>

@@ -187,7 +187,10 @@ export type StructBranch = { id: number; code: string | null; name: string; targ
 export type StructureResult = {
   month: string; months: string[];
   sectors: { id: number; name: string; areas: { id: number; name: string; branches: StructBranch[] }[] }[];
-  unlisted: { name: string; files: number; last_file: string; last_date: string | null }[];
+  unlisted: {
+    name: string; rows: number | null; net: number | null; last_date: string | null; last_file: string;
+    hint: { kind: "second" | "typo"; branch: string } | null;
+  }[];
 };
 export const getStructure = (month?: string) => request<StructureResult>("/admin/structure" + (month ? "?month=" + month : ""));
 export const addBranch = (body: { code: string; name: string; area_id: number }) =>
