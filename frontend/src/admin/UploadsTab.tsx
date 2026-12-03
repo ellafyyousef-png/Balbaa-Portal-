@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError, BranchesResult, ImportRow, RowError, SalesResult, uploadSheet } from "../api";
+import { ApiError, BranchesResult, TargetsResult, DaysResult, ImportRow, uploadDays, RowError, SalesResult, uploadSheet } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
-import { day, fmtN, iso, money, range, todayIso, weekdayShort, when } from "./format";
+import { day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
 import { AdminText, Kind, adminText } from "./text";
 
-type Wired = "sales" | "branches";
+type Master = "branches" | "users" | "sellers";
+type Wired = "sales" | "targets" | Master;
 const KINDS: Kind[] = ["sales", "branches", "targets", "users", "sellers"];
-const WIRED: Kind[] = ["sales", "branches"];
+const WIRED: Kind[] = KINDS;
 const STEP_MS = 550; // design: one reading step every 550 ms
 
-type Result = { kind: "sales"; data: SalesResult } | { kind: "branches"; data: BranchesResult };
+type Result = { kind: "sales"; data: SalesResult } | { kind: "targets"; data: TargetsResult } | { kind: Master; data: BranchesResult };
 type Up =
   | { stage: "idle" }
   | { stage: "reading"; file: File; kind: Wired; step: number }
@@ -228,13 +229,29 @@ function Preview({ t, lang, file, result, importing, onImport, onCancel }: {
         : { cls: "ok", mark: "✓", text: oneDay ? t.okNew : t.okNewN });
     }
     bad = { n: r.rows_bad, errors: r.errors };
-  } else if (result.kind === "branches") {
+  } else if (result.kind === "targets") {
+    const r = result.data;
+    stats = [
+      [t.pv.covers, periodsLabel(lang, r.periods)],
+      [t.pv.rows, fmtN(lang, r.rows_ok)],
+      [t.pv.branches, fmtN(lang, r.branches)],
+      [t.pv.missing, fmtN(lang, r.missing)],
+    ];
+    if (r.rows_ok > 0) notes.push({ cls: "ok", mark: "✓", text: t.okTargets });
+    bad = { n: r.rows_bad, errors: r.errors };
+  } else if (result.kind !== "sales") {
     const r = result.data;
     // No "Rows" tile: the API doesn't report unchanged rows, so a total can't be shown honestly.
     stats = [
       [t.pv.added, fmtN(lang, r.created)],
       [t.pv.changed, fmtN(lang, r.updated)],
     ];
+    if (result.kind === "users") notes.push({ cls: "ok", mark: "✓", text: t.usersNote });
+    if (result.kind === "sellers") {
+      const ns = r.no_sales ?? [];
+      if (r.rows_bad === 0) notes.push({ cls: "ok", mark: "✓", text: t.okSellers });
+      if (ns.length) notes.push({ cls: "warn", mark: "!", text: t.warnNoSales(fmtN(lang, ns.length), ns.join(sep)) });
+    }
     bad = { n: r.rows_bad, errors: r.errors };
   }
 
@@ -274,43 +291,93 @@ function Loading({ t, failed, onRetry }: { t: AdminText; failed: boolean; onRetr
   ) : <p className="muted" style={{ margin: 0 }}>{t.loading}</p>;
 }
 
+// One month per page, Saturday first; arrows move between months.
+const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+const lastDay = (m: string) => { const [y, mo] = m.split("-").map(Number); return new Date(y, mo, 0); };
+
 function Calendar({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: UploadData; onRetry: () => void }) {
   const today = todayIso();
-  const cal = data.days;
+  const lastLoaded = data.days?.days[data.days.days.length - 1]?.date;
+  const [month, setMonth] = useState<string | null>(null);
+  const [cal, setCal] = useState<DaysResult | null>(null);
+  const [failed, setFailed] = useState(false);
+  const shown = month ?? (lastLoaded ? lastLoaded.slice(0, 7) : null);
+
+  useEffect(() => {
+    if (!shown) return;
+    let live = true;
+    const end = lastDay(shown);
+    setCal(null); setFailed(false);
+    uploadDays(`${shown}-${String(end.getDate()).padStart(2, "0")}`, end.getDate())
+      .then((r) => { if (live) setCal(r); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [shown, data.days]);
+
+  const step = (n: number) => {
+    if (!shown) return;
+    const [y, mo] = shown.split("-").map(Number);
+    setMonth(ym(new Date(y, mo - 1 + n, 1)));
+  };
+
   const days = cal?.days ?? [];
   const cells = days.map((d) => {
     const dt = day(d.date);
-    const ok = d.branches_loaded > 0, isToday = d.date === today;
-    const state = ok ? "ok" : isToday ? "today" : "miss";
+    const total = cal?.total_branches ?? 0;
+    const ok = d.branches_loaded > 0 && d.branches_loaded >= total, isToday = d.date === today, future = d.date > today;
+    const part = d.branches_loaded > 0 && !ok;
+    const state = ok ? "ok" : part ? "part" : isToday ? "today" : future ? "future" : "miss";
     return {
-      key: d.date, state, wd: weekdayShort(lang, dt), day: iso(lang, String(dt.getDate())), ok, isToday,
-      tip: (ok ? t.calOk : isToday ? t.calToday : t.calMiss) + " · " + range(lang, d.date, d.date, false),
+      key: d.date, state, day: iso(lang, String(dt.getDate())), ok, isToday, future,
+      wd: weekdayShort(lang, dt),
+      part,
+      tip: (future ? "" : (ok ? t.calOk : part ? t.calPartN(iso(lang, String(d.branches_loaded)), iso(lang, String(total)))
+        : isToday ? t.calToday : t.calMiss) + " · ") + range(lang, d.date, d.date, false),
     };
   });
-  const missDays = cells.filter((c) => !c.ok && !c.isToday).map((c) => c.wd + " " + c.day);
-  const loaded = cells.filter((c) => c.ok).length;
+  const lead = days.length ? (day(days[0].date).getDay() + 1) % 7 : 0; // Saturday = 0
+  const heads = Array.from({ length: 7 }, (_, i) => weekdayShort(lang, new Date(2026, 0, 3 + i))); // 3 Jan 2026 is a Saturday
+  const past = cells.filter((c) => !c.future);
+  const missDays = past.filter((c) => !c.ok && !c.part && !c.isToday).map((c) => c.wd + " " + c.day);
+  const partDays = past.filter((c) => c.part).map((c) => c.wd + " " + c.day);
+  const sep = lang === "ar" ? "، " : ", ";
+  const loaded = past.filter((c) => c.ok).length;
+  const title = shown ? lastDay(shown).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB",
+    { month: "long", year: "numeric", numberingSystem: "latn" } as Intl.DateTimeFormatOptions) : "";
+  const atNow = shown === today.slice(0, 7);
 
   return (
     <section className="card cal">
       <span className="eyebrow">{t.calL}</span>
-      <span className="card-t">{t.calT}</span>
-      {!cal ? <Loading t={t} failed={data.failed} onRetry={onRetry} /> : (
+      <div className="cal-head">
+        <span className="card-t">{t.calT} · {title}</span>
+        <div className="cal-nav">
+          <button type="button" className="b-small" onClick={() => step(-1)} aria-label={t.calPrev} disabled={!shown}>{lang === "ar" ? "›" : "‹"}</button>
+          <button type="button" className="b-small" onClick={() => step(1)} aria-label={t.calNext} disabled={!shown || atNow}>{lang === "ar" ? "‹" : "›"}</button>
+        </div>
+      </div>
+      {data.failed || failed ? <Loading t={t} failed onRetry={() => { setFailed(false); onRetry(); }} />
+        : !cal ? <Loading t={t} failed={false} onRetry={onRetry} /> : (
         <>
           <div className="cal-grid">
+            {heads.map((h) => <span key={h} className="cal-wd">{h}</span>)}
+            {Array.from({ length: lead }, (_, i) => <div key={"x" + i} className="blank" />)}
             {cells.map((c) => (
               <div key={c.key} title={c.tip} className={c.state}>
-                <span>{c.wd}</span><b>{c.day}</b><span className="sr">{c.tip}</span>
+                <b>{c.day}</b><span className="sr">{c.tip}</span>
               </div>
             ))}
           </div>
           <div className="legend">
             <span><i style={{ background: "#CDEAD2" }} />{t.calOk}</span>
+            <span><i style={{ background: "#F9E3B5" }} />{t.calPart}</span>
             <span><i style={{ background: "#F6CFCA" }} />{t.calMiss}</span>
             <span><i style={{ border: "1.5px dashed #16161A" }} />{t.calToday}</span>
           </div>
           <div className="cal-sum">
-            <b>{t.calSumN(iso(lang, String(loaded)), iso(lang, String(cells.length)))}</b>
-            <span>{(missDays.length ? t.calMissList(missDays.join(lang === "ar" ? "، " : ", ")) : t.calAllIn) + " " + t.calBack}</span>
+            <b>{t.calSumN(iso(lang, String(loaded)), iso(lang, String(past.length)))}</b>
+            <span>{(missDays.length ? t.calMissList(missDays.join(sep)) : t.calAllIn)
+              + (partDays.length ? " " + t.calPartList(partDays.join(sep)) : "") + " " + t.calBack}</span>
           </div>
         </>
       )}

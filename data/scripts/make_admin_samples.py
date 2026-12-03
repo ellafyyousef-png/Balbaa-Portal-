@@ -76,4 +76,16 @@ branches = [
 save("branches_fake.xlsx", ["كود الفرع", "اسم الفرع", "المنطقة", "القطاع"], branches)
 save("users_fake.xlsx", ["كود الموظف", "الاسم", "الدور", "النطاق", "كلمة المرور"], USERS)
 save("beauty_sellers_fake.xlsx", ["كود البائع", "اسم البائع", "كود الفرع"], SELLERS)
+# Targets: Oct–Dec months plus the quarter for every branch; two branches miss December, one has no Cosmetics.
+TARGET_HEAD = ["كود الفرع", "الفترة", "إجمالي المبيعات", "Pushing list", "Cosmo must sale", "الكوزمتكس"]
+targets = []
+for n, (code, *_rest) in enumerate(branches):
+    month = 300000 + (n * 37000) % 340000
+    for i, period in enumerate(["2026-10", "2026-11", "2026-12"]):
+        if period == "2026-12" and n in (3, 9):
+            continue
+        m = round(month * (0.97 + 0.04 * i), -3)
+        targets.append((code, period, m, round(m * 0.08, -2), round(m * 0.064 / 90), None if n == 5 else round(m * 0.12, -2)))
+    targets.append((code, "Q4 2026", round(month * 3.06, -3), round(month * 3.06 * 0.08, -2), round(month * 3.06 * 0.064 / 90), round(month * 3.06 * 0.12, -2)))
+save("targets_fake.xlsx", TARGET_HEAD, targets)
 print(len(branches), "branches,", len(USERS), "users,", len(SELLERS), "sellers")

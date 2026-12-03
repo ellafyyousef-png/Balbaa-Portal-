@@ -23,6 +23,20 @@ The admin uploads these sheets. Header row 1, one sheet per file. Fake samples i
 Role values: مسؤول النظام=admin, المالك=owner, الإدارة العليا=top_management, مدير قطاع=sector_manager,
 مدير منطقة=area_manager, مدير فرع=branch_manager, مدير التجميل=cosmetics_manager, سوبرفايزر تجميل=supervisor.
 
+## Targets (`targets_fake.xlsx`)
+One row per branch and period. Re-uploading a (branch, period) replaces it; an empty line cell = no target for that line.
+| Column | Field | Notes |
+|---|---|---|
+| كود الفرع | targets.branch_id | must exist in the branches sheet |
+| الفترة | targets.period | month `2026-11` / `11/2026`, or quarter `Q4 2026` / `2026-Q4` / `الربع الرابع 2026` |
+| إجمالي المبيعات | line `total` | EGP |
+| Pushing list | line `pushing` | EGP |
+| Cosmo must sale | line `must` | pieces |
+| الكوزمتكس | line `cosmetics` | EGP |
+
+A quarter with no row of its own = sum of its months (worked out when read). Format proposed by Claude
+(2026-11-30) until the owner shares the real target sheet.
+
 ## Beauty sellers (`beauty_sellers_fake.xlsx`)
 | Column | Field | Notes |
 |---|---|---|

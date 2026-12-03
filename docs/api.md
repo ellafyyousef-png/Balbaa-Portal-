@@ -24,6 +24,26 @@ Creates or updates sectors, areas and branches. A branch is matched by code firs
 Response: `{"created": 3, "updated": 1, "rows_bad": 0, "errors": [{"row": 5, "reason": "..."}]}`.
 422 when the file can't be read or a column is missing. 403 for non-admins.
 
+## POST /admin/uploads/users (admin only)
+Multipart form, field `file` = users .xlsx (كود الموظف, الاسم, الدور, النطاق, كلمة المرور).
+Creates or updates users by employee code. The plain password is bcrypt-hashed and never stored; an empty
+password keeps an existing user's password (required for a new user, at least 4 characters).
+النطاق names a sector (مدير قطاع), an area (مدير منطقة, سوبرفايزر تجميل) or a branch name/code (مدير فرع);
+empty for roles that see every branch (incl. مدير التجميل). Users missing from the sheet are left unchanged.
+An admin can't remove their own admin role. Response like branches: `{"created", "updated", "rows_bad", "errors"}`.
+
+## POST /admin/uploads/targets (admin only)
+Multipart form, field `file` = targets .xlsx (columns in `data/mappings/admin_sheets.md`): one row per branch code
+and period (`2026-11` or `Q4 2026`), lines إجمالي المبيعات / Pushing list / Cosmo must sale / الكوزمتكس.
+Each (branch, period) in the file replaces what was stored for it; an empty cell = no target for that line.
+Response: `{"rows_ok": 58, "rows_bad": 0, "errors": [], "periods": ["2026-10", "2026-Q4"], "branches": 15,
+"missing": 2}` (`missing` = branches with no total target for at least one of the file's periods).
+
+## POST /admin/uploads/sellers (admin only)
+Multipart form, field `file` = beauty sellers .xlsx (كود البائع, اسم البائع, كود الفرع). Creates or updates by seller code;
+sellers missing from the sheet are left unchanged. Response like branches plus `no_sales`: names that match no seller
+name in the loaded sales (sales sheets carry names only, so a spelling difference breaks the link).
+
 ## POST /admin/uploads/sales (admin only)
 Multipart form, field `file` = ERP sales items .xlsx. Reads 16 columns only (`data/mappings/sales_items.md`).
 - Same file again (same SHA-256) → `{"status": "skipped_duplicate", "import_id": 1}`, nothing changes.
@@ -52,3 +72,11 @@ How many branches have sales loaded on each day up to `end` (default today), old
 Both upload endpoints accept `?dry_run=true`. The file is read and checked exactly like a real import, then
 nothing is saved. Sales preview returns `"status": "preview"` plus `days_already_loaded` (days that importing
 would replace), `branches`, `sellers` and `net_sales` (string, sum of المجموع incl. returns).
+
+## GET /sales/overview?period=month|quarter (any signed-in user)
+Sales vs target for the user's scope, up to the newest loaded day (`through`). Per branch and line
+(`total`, `pushing`, `must`, `cosmetics`): `sales` (period to date), `target` (null = none; a quarter without its own
+row = sum of its months), `month_sales` and `last_same_days` (this month to date vs the same days last month).
+Plus `period` (start, end, days, elapsed), `month` and `daily` (scope totals per day). 403 if the user has no branches.
+Line rules (owner, 2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (counted in pieces);
+cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.

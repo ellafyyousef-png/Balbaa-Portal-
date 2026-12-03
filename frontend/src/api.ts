@@ -64,7 +64,7 @@ export function me() {
 
 export type RowError = { row: number; reason: string };
 
-export type BranchesResult = { dry_run?: boolean; created: number; updated: number; rows_bad: number; errors: RowError[] };
+export type BranchesResult = { dry_run?: boolean; created: number; updated: number; rows_bad: number; errors: RowError[]; no_sales?: string[] };
 
 type SalesCounts = {
   rows_ok: number; rows_bad: number; errors: RowError[];
@@ -79,10 +79,12 @@ export type SalesResult =
   | ({ status: "preview"; import_id: null } & SalesCounts);
 
 // dry_run=true reads and checks the file exactly like a real import, then saves nothing.
-export function uploadSheet<K extends "sales" | "branches">(kind: K, file: File, dryRun = false) {
+export type TargetsResult = { dry_run?: boolean; rows_ok: number; rows_bad: number; errors: RowError[]; periods: string[]; branches: number; missing: number };
+
+export function uploadSheet<K extends "sales" | "branches" | "users" | "targets" | "sellers">(kind: K, file: File, dryRun = false) {
   const body = new FormData();
   body.append("file", file);
-  return request<K extends "sales" ? SalesResult : BranchesResult>(
+  return request<K extends "sales" ? SalesResult : K extends "targets" ? TargetsResult : BranchesResult>(
     `/admin/uploads/${kind}${dryRun ? "?dry_run=true" : ""}`, { method: "POST", body });
 }
 
@@ -97,6 +99,24 @@ export function uploadHistory() {
   return request<ImportRow[]>("/admin/uploads/history?limit=20");
 }
 
-export function uploadDays(end?: string) {
-  return request<DaysResult>(`/admin/uploads/days?days=14${end ? "&end=" + end : ""}`);
+export function uploadDays(end?: string, days = 14) {
+  return request<DaysResult>(`/admin/uploads/days?days=${days}${end ? "&end=" + end : ""}`);
+}
+
+export type LineKey = "total" | "pushing" | "must" | "cosmetics";
+export type LineFig = { sales: number; target: number | null; month_sales: number; last_same_days: number };
+export type OverviewBranch = {
+  id: number; name: string; area_id: number; area: string; sector_id: number; sector: string;
+  lines?: Record<LineKey, LineFig>;
+};
+export type Overview = {
+  through: string | null;
+  period?: { kind: "month" | "quarter"; key: string; start: string; end: string; days: number; elapsed: number };
+  month?: { days: number; elapsed: number };
+  branches: OverviewBranch[];
+  daily?: ({ date: string } & Record<LineKey, number>)[];
+};
+
+export function salesOverview(period: "month" | "quarter") {
+  return request<Overview>(`/sales/overview?period=${period}`);
 }

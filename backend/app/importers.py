@@ -1,6 +1,7 @@
 """Read admin Excel uploads. Mappings: data/mappings/admin_sheets.md and sales_items.md."""
 import datetime as dt
 import hashlib
+import re
 import io
 from decimal import Decimal, InvalidOperation
 
@@ -8,8 +9,9 @@ import pandas as pd
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
-from app.models import Area, Branch, SalesImport, SalesLine, Sector
+from app.models import GLOBAL_ROLES, Area, BeautySeller, Branch, Role, SalesImport, SalesLine, Sector, Target, User
 from app.normalize import clean_text, name_key
+from app.security import hash_password
 
 MAX_ERRORS_SHOWN = 50
 
@@ -83,6 +85,213 @@ def import_branches(db: Session, content: bytes, dry_run: bool = False) -> dict:
     db.rollback() if dry_run else db.commit()
     return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
             "errors": errors[:MAX_ERRORS_SHOWN]}
+
+
+# ---------- Users sheet ----------
+
+USER_COLS = ["كود الموظف", "الاسم", "الدور", "النطاق", "كلمة المرور"]
+ROLE_NAMES = {
+    "مسؤول النظام": Role.admin, "المالك": Role.owner, "الإدارة العليا": Role.top_management,
+    "مدير قطاع": Role.sector_manager, "مدير منطقة": Role.area_manager, "مدير فرع": Role.branch_manager,
+    "مدير التجميل": Role.cosmetics_manager, "سوبرفايزر تجميل": Role.supervisor, "مشرف التجميل": Role.supervisor,
+}
+ROLE_KEYS = {name_key(k): v for k, v in ROLE_NAMES.items()} | {r.value: r for r in Role}
+# Which level the النطاق cell names, per role. Roles not listed see every branch: النطاق stays empty.
+SCOPE_LEVEL = {
+    Role.sector_manager: "sector", Role.area_manager: "area", Role.supervisor: "area",
+    Role.branch_manager: "branch",
+}
+MIN_PASSWORD = 4
+
+
+def import_users(db: Session, content: bytes, uploader_id: int | None, dry_run: bool = False) -> dict:
+    """Create or update users by employee code. A plain password is hashed here and never stored.
+    An empty password keeps an existing user's password. Users missing from the sheet are left as they are."""
+    df = read_sheet(content, USER_COLS)
+    sectors = {name_key(x.name): x.id for x in db.scalars(select(Sector))}
+    areas = {name_key(x.name): x.id for x in db.scalars(select(Area))}
+    branches = {name_key(x.name): x.id for x in db.scalars(select(Branch))}
+    branches |= {name_key(x.code): x.id for x in db.scalars(select(Branch)) if x.code}
+    lookup = {"sector": sectors, "area": areas, "branch": branches}
+    users = {u.employee_code: u for u in db.scalars(select(User))}
+    created = updated = 0
+    errors, seen = [], set()
+
+    for i, rec in enumerate(df.to_dict("records"), start=2):
+        code, name, role_raw, scope_raw = (clean_text(rec[c]) for c in USER_COLS[:4])
+        password = rec["كلمة المرور"]
+        password = None if password is None or str(password).lower() == "nan" else str(password).strip() or None
+
+        def bad(reason: str) -> None:
+            errors.append({"row": i, "reason": reason})
+
+        if not code or not name or not role_raw:
+            bad("Empty required cell"); continue
+        if code.endswith(".0"):  # Excel turned the code into a number
+            code = code[:-2]
+        if not code.isdigit():
+            bad(f"Employee code {code} must be digits only"); continue
+        if code in seen:
+            bad(f"Employee code {code} repeated"); continue
+        seen.add(code)
+        role = ROLE_KEYS.get(name_key(role_raw))
+        if role is None:
+            bad(f"Unknown role {role_raw}"); continue
+
+        scope = {"sector_id": None, "area_id": None, "branch_id": None}
+        level = SCOPE_LEVEL.get(role)
+        if level:
+            if not scope_raw:
+                bad(f"Scope is required for {role_raw}"); continue
+            found = lookup[level].get(name_key(scope_raw))
+            if found is None:
+                bad(f"Unknown {level} {scope_raw}"); continue
+            scope[f"{level}_id"] = found
+
+        user = users.get(code)
+        if user is not None and user.id == uploader_id and role != Role.admin:
+            bad("You can't remove your own admin role"); continue
+        if password is not None and len(password) < MIN_PASSWORD:
+            bad(f"Password shorter than {MIN_PASSWORD} characters"); continue
+        if user is None and password is None:
+            bad("Password is required for a new user"); continue
+
+        # dry run: skip bcrypt (slow) since nothing is saved.
+        new_hash = None if password is None else ("x" if dry_run else hash_password(password))
+        if user is None:
+            db.add(User(employee_code=code, name=name, role=role, password_hash=new_hash, is_active=True, **scope))
+            created += 1
+            continue
+        before = (user.name, user.role, user.sector_id, user.area_id, user.branch_id, user.is_active)
+        user.name, user.role, user.is_active = name, role, True
+        user.sector_id, user.area_id, user.branch_id = scope["sector_id"], scope["area_id"], scope["branch_id"]
+        if new_hash is not None:
+            user.password_hash = new_hash
+        if new_hash is not None or before != (user.name, user.role, user.sector_id, user.area_id, user.branch_id, True):
+            updated += 1
+
+    db.rollback() if dry_run else db.commit()
+    return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
+            "errors": errors[:MAX_ERRORS_SHOWN]}
+
+
+# ---------- Beauty sellers sheet ----------
+
+SELLER_COLS = ["كود البائع", "اسم البائع", "كود الفرع"]
+
+
+def import_sellers(db: Session, content: bytes, dry_run: bool = False) -> dict:
+    """Create or update beauty sellers by code. Sellers missing from the sheet are left as they are."""
+    df = read_sheet(content, SELLER_COLS)
+    by_code = {b.code: b.id for b in db.scalars(select(Branch)) if b.code}
+    sellers = {x.code: x for x in db.scalars(select(BeautySeller))}
+    sales_names = {name_key(n) for n in db.scalars(select(SalesLine.seller_name).distinct()) if n}
+    created = updated = 0
+    errors, seen, no_sales = [], set(), []
+
+    for i, rec in enumerate(df.to_dict("records"), start=2):
+        code, name, branch_code = (clean_text(rec[c]) for c in SELLER_COLS)
+        code = code[:-2] if code and code.endswith(".0") else code
+        branch_code = branch_code[:-2] if branch_code and branch_code.endswith(".0") else branch_code
+        if not all([code, name, branch_code]):
+            errors.append({"row": i, "reason": "Empty required cell"}); continue
+        if code in seen:
+            errors.append({"row": i, "reason": f"Seller code {code} repeated"}); continue
+        if branch_code not in by_code:
+            errors.append({"row": i, "reason": f"Unknown branch code {branch_code}"}); continue
+        seen.add(code)
+        if sales_names and name_key(name) not in sales_names:
+            no_sales.append(name)
+        seller = sellers.get(code)
+        if seller is None:
+            db.add(BeautySeller(code=code, name=name, branch_id=by_code[branch_code]))
+            created += 1
+        elif (seller.name, seller.branch_id) != (name, by_code[branch_code]):
+            seller.name, seller.branch_id = name, by_code[branch_code]
+            updated += 1
+
+    db.rollback() if dry_run else db.commit()
+    return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
+            "errors": errors[:MAX_ERRORS_SHOWN], "no_sales": no_sales[:MAX_ERRORS_SHOWN]}
+
+
+# ---------- Targets sheet ----------
+
+TARGET_KEY_COLS = ["كود الفرع", "الفترة"]
+TARGET_LINES = {"إجمالي المبيعات": "total", "Pushing list": "pushing", "Cosmo must sale": "must", "الكوزمتكس": "cosmetics"}
+_QUARTER_WORDS = {"الاول": 1, "الأول": 1, "الثاني": 2, "الثالث": 3, "الرابع": 4}
+
+
+def parse_period(raw) -> str | None:
+    """'2026-11', '11/2026', '2026-11-01 00:00:00' -> '2026-11'; 'Q4 2026', '2026-Q4', 'الربع الرابع 2026' -> '2026-Q4'."""
+    s = clean_text(raw)
+    if not s:
+        return None
+    year = re.search(r"(20\d\d)", s)
+    if not year:
+        return None
+    y = year.group(1)
+    q = re.search(r"[Qq]\s*([1-4])", s)
+    if q is None and "الربع" in s:
+        n = next((v for k, v in _QUARTER_WORDS.items() if k in s), None)
+        q = n and str(n)
+    elif q is not None:
+        q = q.group(1)
+    if q:
+        return f"{y}-Q{q}"
+    rest = s.replace(y, " ", 1)
+    m = re.match(r"^\D*(\d{1,2})\b", rest)
+    if m and 1 <= int(m.group(1)) <= 12:
+        return f"{y}-{int(m.group(1)):02d}"
+    return None
+
+
+def import_targets(db: Session, content: bytes, dry_run: bool = False) -> dict:
+    """Replace targets by (branch, period): each row sets that branch's lines for that period.
+    An empty line cell means no target for that line."""
+    df = read_sheet(content, TARGET_KEY_COLS)
+    line_cols = [c for c in TARGET_LINES if c in df.columns]
+    if not line_cols:
+        raise SheetError("Missing columns: " + ", ".join(TARGET_LINES))
+    by_code = {b.code: b.id for b in db.scalars(select(Branch)) if b.code}
+    rows, errors, seen = [], [], set()
+
+    for i, rec in enumerate(df.to_dict("records"), start=2):
+        code = clean_text(rec["كود الفرع"])
+        if code and code.endswith(".0"):
+            code = code[:-2]
+        period = parse_period(rec["الفترة"])
+        if not code or not clean_text(rec["الفترة"]):
+            errors.append({"row": i, "reason": "Empty required cell"}); continue
+        if code not in by_code:
+            errors.append({"row": i, "reason": f"Unknown branch code {code}"}); continue
+        if period is None:
+            errors.append({"row": i, "reason": f"Bad period {clean_text(rec['الفترة'])}"}); continue
+        if (code, period) in seen:
+            errors.append({"row": i, "reason": f"Branch {code} repeated for {period}"}); continue
+        try:
+            values = {TARGET_LINES[c]: _dec(rec[c]) for c in line_cols if clean_text(rec[c])}
+        except InvalidOperation:
+            errors.append({"row": i, "reason": "Bad value"}); continue
+        if any(v < 0 for v in values.values()):
+            errors.append({"row": i, "reason": "Negative target"}); continue
+        seen.add((code, period))
+        rows.append((by_code[code], period, values))
+
+    for branch_id, period, values in rows:
+        db.execute(delete(Target).where(Target.branch_id == branch_id, Target.period == period))
+        if values:
+            db.execute(insert(Target), [
+                {"branch_id": branch_id, "period": period, "line": ln, "value": v} for ln, v in values.items()
+            ])
+
+    periods = sorted({p for _, p, _ in rows})
+    covered = {(b, p) for b, p, v in rows if "total" in v}
+    all_branches = list(by_code.values())
+    missing = len({b for b in all_branches for p in periods if (b, p) not in covered})
+    db.rollback() if dry_run else db.commit()
+    return {"dry_run": dry_run, "rows_ok": len(rows), "rows_bad": len(errors), "errors": errors[:MAX_ERRORS_SHOWN],
+            "periods": periods, "branches": len({b for b, _, _ in rows}), "missing": missing}
 
 
 # ---------- Sales sheet (16 columns) ----------
