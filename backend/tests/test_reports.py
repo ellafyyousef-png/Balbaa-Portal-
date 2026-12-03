@@ -28,7 +28,7 @@ def test_files_kept_and_downloaded_again(client, make_user):
             "rows": [["B1"]], "custom": True}
     first = client.post("/reports/xlsx", json=body, headers=h).content
     r = client.get("/reports/files", headers=h).json()
-    assert r["week"] == 1 and r["files"][0]["name"] == "Custom_Last_month.xlsx" and r["files"][0]["custom"]
+    assert r["week"] == 1 and len(r["week_at"]) == 1 and r["files"][0]["name"] == "Custom_Last_month.xlsx" and r["files"][0]["custom"]
     again = client.get(f"/reports/files/{r['files'][0]['id']}", headers=h)
     assert again.content == first
     make_user("77", Role.owner)

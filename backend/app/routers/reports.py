@@ -8,7 +8,7 @@ import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -102,12 +102,12 @@ def _file(name: str, data: bytes) -> Response:
 
 @router.get("/files")
 def files(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    """The user's recent report files, newest first, and how many were made in the last 7 days."""
+    """The user's recent report files, newest first, and when each file of the last 7 days was made (the screen groups them by local day)."""
     q = select(ReportFile.id, ReportFile.name, ReportFile.title, ReportFile.custom, ReportFile.size, ReportFile.created_at) \
         .where(ReportFile.user_id == user.id).order_by(ReportFile.id.desc()).limit(50)
     week = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)
-    n = db.scalar(select(func.count()).select_from(ReportFile).where(ReportFile.user_id == user.id, ReportFile.created_at >= week))
-    return {"week": n or 0, "files": [{"id": r.id, "name": r.name, "title": r.title, "custom": r.custom, "size": r.size,
+    made = list(db.scalars(select(ReportFile.created_at).where(ReportFile.user_id == user.id, ReportFile.created_at >= week)))
+    return {"week": len(made), "week_at": made, "files": [{"id": r.id, "name": r.name, "title": r.title, "custom": r.custom, "size": r.size,
                                         "created_at": r.created_at} for r in db.execute(q)]}
 
 

@@ -10,6 +10,33 @@ import { reportsText } from "./reportsText";
 import "./users.css";
 
 // Stored file names keep the language they were made in; show them in the current one.
+// Last 7 days as 7 arcs (oldest at the top, today last); a day with files is filled, the count sits in the middle.
+function WeekRing({ lang, at, unit, label }: { lang: Lang; at: string[]; unit: (n: number) => string; label: (n: number, d: number) => string }) {
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const today = start(new Date());
+  const days = [0, 0, 0, 0, 0, 0, 0];
+  for (const a of at) {
+    const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(a) ? a : a + "Z");
+    const back = Math.round((today - start(d)) / 86400000);
+    if (back >= 0 && back < 7) days[6 - back]++;
+  }
+  const dir = lang === "ar" ? -1 : 1, R = 78, gap = 9;
+  const pt = (deg: number) => { const r = (deg - 90) * Math.PI / 180; return `${100 + R * Math.cos(r)} ${100 + R * Math.sin(r)}`; };
+  const arc = (i: number) => {
+    const a = dir * (i * 360 / 7 + gap / 2), b = dir * ((i + 1) * 360 / 7 - gap / 2);
+    return `M ${pt(a)} A ${R} ${R} 0 0 ${dir > 0 ? 1 : 0} ${pt(b)}`;
+  };
+  const n = at.length;
+  return (
+    <div className="rp-ring" role="img" aria-label={label(n, days.filter(Boolean).length)}>
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        {days.map((c, i) => <path key={i} d={arc(i)} className={c ? (i === 6 ? "on now" : "on") : ""} />)}
+      </svg>
+      <div><b>{iso(lang, String(n))}</b><span>{unit(n)}</span></div>
+    </div>
+  );
+}
+
 function nameIn(lang: Lang, name: string): string {
   const from = reportsText(lang === "ar" ? "en" : "ar"), to = reportsText(lang);
   const sp = (x: string) => x.replace(/[\u2066-\u2069]/g, "").replace(/_/g, " ");
@@ -43,12 +70,12 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   const [cat, setCat] = useState(0);
   const [pv, setPv] = useState<Key | null>(null);
   const [busy, setBusy] = useState(false);
-  const [files, setFiles] = useState<{ week: number; files: ReportFileRow[] } | null>(null);
+  const [files, setFiles] = useState<{ week: number; week_at: string[]; files: ReportFileRow[] } | null>(null);
   const [aq, setAq] = useState("");
   const [bPeriod, setBPeriod] = useState("1");
   const [bLines, setBLines] = useState([true, true, false, false]);
   const [building, setBuilding] = useState(false);
-  const loadFiles = () => { reportFiles().then(setFiles).catch(() => setFiles((f) => f ?? { week: 0, files: [] })); };
+  const loadFiles = () => { reportFiles().then(setFiles).catch(() => setFiles((f) => f ?? { week: 0, week_at: [], files: [] })); };
   useEffect(loadFiles, []);
 
   const load = () => {
@@ -211,7 +238,7 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
         </section>
         <section className="rp-tile">
           <span>{t.filesTileL}</span>
-          <b>{iso(lang, String(files?.week ?? 0))}</b>
+          <WeekRing lang={lang} at={files?.week_at ?? []} unit={t.filesUnit} label={t.ringL} />
           <span>{t.filesTileSub}</span>
         </section>
       </div>

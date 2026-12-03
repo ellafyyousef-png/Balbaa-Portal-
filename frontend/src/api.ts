@@ -279,7 +279,7 @@ export type ReportTable = {
   columns: string[]; kinds: ("text" | "num" | "pct")[]; rows: (string | number | null)[][]; total_last: boolean; custom?: boolean;
 };
 export type ReportFileRow = { id: number; name: string; title: string; custom: boolean; size: number; created_at: string };
-export const reportFiles = () => request<{ week: number; files: ReportFileRow[] }>("/reports/files");
+export const reportFiles = () => request<{ week: number; week_at: string[]; files: ReportFileRow[] }>("/reports/files");
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

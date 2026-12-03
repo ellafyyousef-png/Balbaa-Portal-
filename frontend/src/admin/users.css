@@ -234,7 +234,7 @@
 .rp-create.off { background: #E2E1E8; color: #55555F; cursor: not-allowed; }
 .rp-create .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #FFFFFF; animation: spin .8s linear infinite; }
 .rp-tile { flex: 1 1 200px; min-height: 160px; box-sizing: border-box; padding: 18px; border-radius: 26px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.22) 0 1px, transparent 1px 7px), linear-gradient(165deg,#F9E0DC,#F0C3BD); display: flex; flex-direction: column; justify-content: space-between; color: #5A2420; }
-.rp-tile > span:first-child { font-size: 11px; letter-spacing: .08em; font-weight: 600; }
+.rp-tile > span:first-child { font-size: 16px; letter-spacing: .04em; font-weight: 600; }
 .rp-tile b { font-size: 40px; font-weight: 400; letter-spacing: -0.03em; line-height: 1; color: #16161A; }
 .rp-tile > span:last-child { font-size: 12px; }
 .rp-arc { flex: 1 1 340px; padding: 22px 24px; gap: 12px; }
@@ -247,3 +247,11 @@
 .rp-fn span { font-size: 11px; color: #6E6E7A; }
 .rp-file button { width: 40px; height: 40px; border: 1px solid #E6E5EC; border-radius: 10px; background: #FFFFFF; display: grid; place-items: center; cursor: pointer; flex: none; }
 .rp-none { margin: 12px 0; font-size: 13px; color: #6E6E7A; }
+.rp-ring { position: relative; width: 200px; height: 200px; align-self: center; }
+.rp-ring svg { width: 100%; height: 100%; display: block; }
+.rp-ring path { fill: none; stroke: rgba(90,36,32,.15); stroke-width: 14; stroke-linecap: round; }
+.rp-ring path.on { stroke: rgba(184,75,68,.6); }
+.rp-ring path.now { stroke: #B84B44; }
+.rp-ring > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.rp-ring b { font-size: 56px; font-weight: 400; line-height: 1; color: #16161A; }
+.rp-ring span { font-size: 13px; }
