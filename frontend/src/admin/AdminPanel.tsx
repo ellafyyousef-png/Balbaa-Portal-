@@ -11,6 +11,8 @@ import OverviewTab from "./OverviewTab";
 import SettingsView from "./SettingsView";
 import { BeautyBody } from "../beauty/BeautyView";
 import ManagerView from "../sales/ManagerView";
+import ReportsView from "./ReportsView";
+import { reportsText } from "./reportsText";
 import { uploads, useUploads } from "./uploadStore";
 import { settingsText } from "./settingsText";
 import "./admin.css";
@@ -27,9 +29,10 @@ const ICONS = [
 ];
 const ADMIN_NAV = 5;
 const SETTINGS_NAV = 6;
+const REPORTS_NAV = 4;
 const BEAUTY_NAV = 2; // opens the beauty screen inside the admin frame
 // Overview (0) and Branches (1) open the sales dashboard for all branches inside the admin frame; Branches opens its branch list.
-const LIVE_NAV = (i: number) => i >= ADMIN_NAV || i <= BEAUTY_NAV;
+const LIVE_NAV = (i: number) => i >= ADMIN_NAV || i <= BEAUTY_NAV || i === REPORTS_NAV;
 const TAB_KEYS = ["overview", "uploads", "users", "branches", "targets"] as const;
 type Tab = (typeof TAB_KEYS)[number];
 // Shield icon from the design's Overview "data health" card, reused for the coming-soon tabs.
@@ -52,6 +55,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   const [tab, setTab] = useState<Tab>("overview");
   const [nav, setNav] = useState(ADMIN_NAV);
   const settings = nav === SETTINGS_NAV;
+  const reports = nav === REPORTS_NAV;
   const [data, setData] = useState<UploadData>({ history: null, days: null, loading: true, failed: false });
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [deadline, setDeadline] = useState(12);
@@ -147,7 +151,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           <header className="adm-head">
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="date">{headerDate(lang, new Date())}</span>
-              <h1>{settings ? settingsText(lang).title : t.title}</h1>
+              <h1>{settings ? settingsText(lang).title : reports ? reportsText(lang).title : t.title}</h1>
             </div>
             <div className="head-actions">
               <div role="group" aria-label={t.langL}>
@@ -164,7 +168,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
             </div>
           </header>
 
-          {settings ? <SettingsView lang={lang} toast={showToast} onDeadline={setDeadline} /> : <>
+          {settings ? <SettingsView lang={lang} toast={showToast} onDeadline={setDeadline} /> : reports ? <ReportsView lang={lang} toast={showToast} /> : <>
           <div role="tablist" aria-label={t.tabsL} className="tabs">
             {t.tabs.map((label, i) => {
               const k = TAB_KEYS[i];

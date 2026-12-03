@@ -273,6 +273,27 @@ export async function downloadTemplate(kind: string, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// ---------- Reports (docs/api.md: POST /reports/xlsx): the screen builds the table, the server writes the file.
+export type ReportTable = {
+  file_name: string; title: string; subtitle: string; rtl: boolean; groups: { label: string; span: number }[];
+  columns: string[]; kinds: ("text" | "num" | "pct")[]; rows: (string | number | null)[][]; total_last: boolean;
+};
+export async function downloadReport(table: ReportTable) {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(BASE + "/reports/xlsx", { method: "POST", body: JSON.stringify(table),
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  } catch {
+    throw new ApiError(0);
+  }
+  if (!res.ok) throw new ApiError(res.status);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url; a.download = table.file_name + ".xlsx"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function sampleSalesFile(): Promise<File> {
   return new File([await fetchFile("/admin/uploads/sample/sales")], "sample_sales.xlsx");
 }
