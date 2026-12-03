@@ -45,7 +45,7 @@ const WORDS: Record<string, string> = {
   "جناكليس": "Gianaclis", "باكوس": "Bacchus", "أسكوت": "Ascot", "اسكوت": "Ascot", "بشر": "Bishr",
 };
 // Whole texts with their own English.
-const PHRASES: Record<string, string> = { "مسؤول النظام": "System admin", "محطة الرمل": "Raml Station", "منطقة محطة الرمل": "Raml Station Area" };
+const PHRASES: Record<string, string> = { "مسؤول النظام": "System admin", "مدير النظام": "System manager", "محطة الرمل": "Raml Station", "منطقة محطة الرمل": "Raml Station Area" };
 const LETTERS: Record<string, string> = {
   "ا": "a", "أ": "a", "إ": "e", "آ": "a", "ب": "b", "ت": "t", "ث": "th", "ج": "g", "ح": "h", "خ": "kh", "د": "d", "ذ": "z",
   "ر": "r", "ز": "z", "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "k",
