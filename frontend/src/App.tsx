@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
-import { ApiError, Me, clearToken, getToken, login, me, saveToken } from "./api";
+import { ApiError, Me, clearToken, getToken, login, me, saveToken, stopViewAs, viewingAs } from "./api";
 import AdminPanel from "./admin/AdminPanel";
+import { translit } from "./translit";
 import ManagerView from "./sales/ManagerView";
+import BeautyView from "./beauty/BeautyView";
+import { LoadingPage, StatusPage, ViewingBanner } from "./system/System";
+import { sysText } from "./system/text";
 import { Lang, T, Texts } from "./i18n";
 
 const EYE = "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z";
@@ -30,23 +34,38 @@ export default function App() {
     me()
       .then(setUser)
       .catch((e) => {
+        if (viewingAs() !== null) { stopViewAs(); window.location.assign("/"); return; } // view-as token expired
         clearToken();
         if (e instanceof ApiError && e.status === 401) setExpired(true);
       })
       .finally(() => setChecking(false));
   }, []);
 
+  const viewing = viewingAs();
+  const stopViewing = () => { stopViewAs(); window.location.assign("/"); };
   const signOut = () => {
+    if (viewing !== null) return stopViewing();
     clearToken();
     setUser(null);
   };
 
+  // English mode: the signed-in name in English letters too (display only; the account keeps its Arabic name).
+  const shown = user && lang === "en" ? { ...user, name: translit(user.name) } : user;
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  const who = shown ? sysText[lang].who(shown.name, t.roles[shown.role] ?? shown.role) : undefined;
+  if (path !== "/" && path !== "/admin") return <StatusPage kind="nf" lang={lang} setLang={setLang} who={who} />;
+  if (checking) return <LoadingPage lang={lang} setLang={setLang} />;
+  if (path === "/admin" && user && user.role !== "admin") return <StatusPage kind="fb" lang={lang} setLang={setLang} who={who} />;
+
   if (user?.role === "admin") {
-    return <AdminPanel lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
+    return <AdminPanel lang={lang} setLang={setLang} user={shown!} onSignOut={signOut} />;
   }
-  // Beauty roles get their own screen later; every other role sees the sales overview.
-  if (user && !["cosmetics_manager", "supervisor"].includes(user.role)) {
-    return <ManagerView lang={lang} setLang={setLang} user={user} onSignOut={signOut} />;
+  // Beauty roles get the beauty screen; every other role sees the sales overview.
+  if (user) {
+    const view = ["cosmetics_manager", "supervisor"].includes(user.role)
+      ? <BeautyView lang={lang} setLang={setLang} user={shown!} onSignOut={signOut} />
+      : <ManagerView lang={lang} setLang={setLang} user={shown!} onSignOut={signOut} />;
+    return viewing !== null ? <><ViewingBanner lang={lang} name={viewing} onStop={stopViewing} />{view}</> : view;
   }
 
   return (
@@ -68,7 +87,7 @@ export default function App() {
               {checking ? (
                 <p className="sub">{t.loading}</p>
               ) : user ? (
-                <Profile t={t} user={user} onSignOut={signOut} />
+                <Profile t={t} user={shown!} onSignOut={signOut} />
               ) : (
                 <LoginForm t={t} expired={expired} onDone={(u) => { setExpired(false); setUser(u); }} />
               )}

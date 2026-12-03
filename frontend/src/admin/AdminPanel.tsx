@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DaysResult, ImportRow, Me, uploadDays, uploadHistory } from "../api";
+import { DaysResult, getDeadline, ImportRow, Me, uploadDays, uploadHistory } from "../api";
 import { Lang } from "../i18n";
 import { clock, day, headerDate, throughDate, todayIso } from "./format";
 import { adminText } from "./text";
 import UploadsTab from "./UploadsTab";
+import UsersTab from "./UsersTab";
+import BranchesTab from "./BranchesTab";
+import TargetsTab from "./TargetsTab";
+import OverviewTab from "./OverviewTab";
+import SettingsView from "./SettingsView";
+import { BeautyBody } from "../beauty/BeautyView";
+import { uploads, useUploads } from "./uploadStore";
+import { settingsText } from "./settingsText";
 import "./admin.css";
 
 // Sidebar icons, from the design's ICONS array (Overview, Branches, Beauty, Stock, Reports, Admin panel, Settings).
@@ -17,6 +25,9 @@ const ICONS = [
   "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4",
 ];
 const ADMIN_NAV = 5;
+const SETTINGS_NAV = 6;
+const BEAUTY_NAV = 2; // opens the beauty screen inside the admin frame
+const LIVE_NAV = (i: number) => i >= ADMIN_NAV || i === BEAUTY_NAV;
 const TAB_KEYS = ["overview", "uploads", "users", "branches", "targets"] as const;
 type Tab = (typeof TAB_KEYS)[number];
 // Shield icon from the design's Overview "data health" card, reused for the coming-soon tabs.
@@ -36,9 +47,12 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   { lang: Lang; setLang: (l: Lang) => void; user: Me; onSignOut: () => void }) {
   const t = adminText(lang);
   const ar = lang === "ar";
-  const [tab, setTab] = useState<Tab>("uploads");
+  const [tab, setTab] = useState<Tab>("overview");
+  const [nav, setNav] = useState(ADMIN_NAV);
+  const settings = nav === SETTINGS_NAV;
   const [data, setData] = useState<UploadData>({ history: null, days: null, loading: true, failed: false });
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
+  const [deadline, setDeadline] = useState(12);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>();
 
@@ -53,8 +67,9 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   const refresh = useCallback(async () => {
     setData((d) => ({ ...d, loading: true, failed: false }));
     try {
+      getDeadline().then((d) => setDeadline(d.hour), () => undefined);
       const history = await uploadHistory();
-      const end = history.map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
+      const end = history.filter((r) => r.status !== "undone").map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
       const days = await uploadDays(end);
       setData({ history, days, loading: false, failed: false });
       setRefreshedAt(new Date());
@@ -63,10 +78,19 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
     }
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
+  // An import can finish while the admin is on another tab or screen: refresh, say so, and mark the menu item.
+  const { unseen, up } = useUploads();
+  useEffect(() => {
+    uploads.onImported((k) => { refresh(); showToast(t.importedD(t.kinds[k])); });
+    return () => uploads.onImported(null);
+  }, [refresh, showToast, t]);
+  const busy = up.stage === "reading" || (up.stage === "preview" && up.importing);
 
   const today = todayIso();
   const todayIn = data.days ? data.days.days.some((d) => d.date === today && d.branches_loaded > 0) : null;
-  const newest = data.history?.map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
+  // A missing file for today only counts as an issue after the deadline hour (Settings).
+  const late = todayIn === false && new Date().getHours() >= deadline;
+  const newest = data.history?.filter((r) => r.status !== "undone").map((r) => r.date_to).filter((x): x is string => !!x).sort().pop();
 
   return (
     <div className="adm" dir={ar ? "rtl" : "ltr"} lang={lang}>
@@ -83,11 +107,12 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
             {t.nav.map((label, i) => (
               <div key={i} style={{ position: "relative" }}>
                 {i === ADMIN_NAV && <p className="side-sep">{t.manage}</p>}
-                <button type="button" className="hz" aria-current={i === ADMIN_NAV ? "page" : undefined}
-                  onClick={i === ADMIN_NAV ? undefined : () => showToast(t.soonToast)}>
+                <button type="button" className={"hz" + (i === ADMIN_NAV && (unseen || busy) ? (unseen ? " nav-new" : " nav-busy") : "")} aria-current={i === nav ? "page" : undefined}
+                  onClick={LIVE_NAV(i) ? () => setNav(i) : () => showToast(t.soonToast)}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
                   <span>{label}</span>
-                  {i !== ADMIN_NAV && <small>{t.soon}</small>}
+                  {!LIVE_NAV(i) && <small>{t.soon}</small>}
+                  {i === ADMIN_NAV && unseen && <i className="nav-dot" aria-label={t.importedT} />}
                 </button>
               </div>
             ))}
@@ -106,11 +131,16 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           </div>
         </aside>
 
+        {nav === BEAUTY_NAV ? (
+          <main className="adm-main sv">
+            <BeautyBody lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} frame={(main, overlay) => <>{main}{overlay}</>} />
+          </main>
+        ) : (
         <main className="adm-main">
           <header className="adm-head">
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="date">{headerDate(lang, new Date())}</span>
-              <h1>{t.title}</h1>
+              <h1>{settings ? settingsText(lang).title : t.title}</h1>
             </div>
             <div className="head-actions">
               <div role="group" aria-label={t.langL}>
@@ -127,10 +157,11 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
             </div>
           </header>
 
+          {settings ? <SettingsView lang={lang} toast={showToast} onDeadline={setDeadline} /> : <>
           <div role="tablist" aria-label={t.tabsL} className="tabs">
             {t.tabs.map((label, i) => {
               const k = TAB_KEYS[i];
-              const n = k === "uploads" && todayIn === false ? 1 : 0;
+              const n = k === "uploads" && late ? 1 : 0;
               return (
                 <button key={k} type="button" role="tab" aria-selected={tab === k} className={"seg-btn" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>
                   {label}
@@ -141,7 +172,15 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           </div>
 
           {tab === "uploads" ? (
-            <UploadsTab lang={lang} data={data} todayIn={todayIn} onChanged={refresh} toast={showToast} />
+            <UploadsTab lang={lang} data={data} todayIn={todayIn} late={late} deadline={deadline} onChanged={refresh} toast={showToast} />
+          ) : tab === "overview" ? (
+            <OverviewTab lang={lang} data={data} late={late} refreshedAt={refreshedAt} goTo={setTab} />
+          ) : tab === "targets" ? (
+            <TargetsTab lang={lang} />
+          ) : tab === "branches" ? (
+            <BranchesTab lang={lang} toast={showToast} />
+          ) : tab === "users" ? (
+            <UsersTab lang={lang} user={user} toast={showToast} />
           ) : (
             <section className="card soon" role="tabpanel">
               <span className="soon-ic" aria-hidden="true">
@@ -151,7 +190,9 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
               <span className="up-d">{t.soonToast}</span>
             </section>
           )}
+          </>}
         </main>
+        )}
       </div>
       {toast && (
         <div role="status" className="toast" style={{ transform: `translateX(${ar ? "50%" : "-50%"})` }}>{toast}</div>

@@ -1,0 +1,62 @@
+/* System pages (NotFound, Forbidden, Loading boards in the owner's design). */
+.sys { display: flex; flex-direction: column; gap: 24px; background: #ECEBF1; }
+.sys-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 1400px; width: 100%; margin: 0 auto; }
+.sys-brand { display: flex; align-items: center; gap: 12px; }
+.sys-brand img { width: 54px; height: 47px; object-fit: contain; }
+.sys-brand > div { display: flex; flex-direction: column; gap: 2px; }
+.sys-brand b { font-size: 17px; font-weight: 600; }
+.sys-brand span { font-size: 12px; color: #6E6E7A; }
+.adm .sys-seg { border-radius: 14px; }
+.sys-seg .seg-btn { min-width: 40px; padding: 0 12px; justify-content: center; }
+.sys-main { flex: 1; display: grid; place-items: center; animation: rise .65s cubic-bezier(.2,.8,.2,1) both; }
+.sys-card { width: min(560px, 100%); padding: 40px 36px; border-radius: 28px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(22,22,40,.04), 0 24px 60px rgba(22,22,40,.08); display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.sys-code { position: relative; display: grid; place-items: center; }
+.sys-code > span { font-size: 120px; font-weight: 300; letter-spacing: -0.06em; line-height: 1; color: #F1E3E1; }
+.sys-code > i { position: absolute; width: 64px; height: 64px; border-radius: 20px; background: #B64B43; color: #FFFFFF; display: grid; place-items: center; box-shadow: 0 12px 30px rgba(182,75,67,.35); }
+.sys-card h1 { margin: 0; font-size: 30px; font-weight: 400; letter-spacing: -0.02em; }
+.sys-card p { margin: 0; font-size: 15px; color: #55555F; line-height: 1.7; max-width: 40ch; }
+.sys-who { padding: 6px 14px; border-radius: 99px; background: #F1F0F5; font-size: 13px; color: #55555F; }
+.sys-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.adm a.sys-primary { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 14px; background: #16161A; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; transition: transform .32s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease, border-radius .4s cubic-bezier(.2,.8,.2,1), letter-spacing .3s ease, filter .25s ease; }
+.adm a.sys-primary:hover { color: #FFFFFF; transform: translateY(-3px); box-shadow: 0 12px 26px rgba(22,22,40,.14); border-radius: 28px; letter-spacing: .02em; filter: brightness(1.12); }
+.sys-copy { min-height: 48px; padding: 0 18px; border: 1px solid #E6E5EC; border-radius: 14px; background: #FFFFFF; font-size: 14px; cursor: pointer; }
+.sys-help { font-size: 12px; color: #6E6E7A; }
+
+/* loading */
+.sk { background: linear-gradient(90deg,#ECEBF1 0%,#F7F6FA 45%,#ECEBF1 90%); background-size: 200% 100%; animation: sh 1.6s linear infinite; border-radius: 10px; display: block; }
+.skg, .adm-side .sk { background: linear-gradient(90deg,rgba(255,255,255,.45) 0%,rgba(255,255,255,.9) 45%,rgba(255,255,255,.45) 90%); background-size: 200% 100%; animation: sh 1.6s linear infinite; border-radius: 10px; display: block; }
+.adm-side .sk { opacity: .4; }
+@keyframes sh { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+.sys-nav-sk { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; border-radius: 14px; }
+.sys-status { padding: 22px 26px; border-radius: 26px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(22,22,40,.04), 0 10px 30px rgba(22,22,40,.04); display: flex; flex-direction: column; gap: 16px; }
+.sys-st-head { display: flex; align-items: center; gap: 14px; }
+.sys-st-head > div { display: flex; flex-direction: column; gap: 2px; }
+.sys-st-head b { font-size: 18px; font-weight: 500; }
+.sys-st-head > div > span { font-size: 13px; color: #6E6E7A; }
+.sys-st-ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #B64B43; color: #FFFFFF; flex: none; }
+.sys-st-ic.bad { background: #FDECEA; color: #B42318; }
+.sys-st-ic.bad b { font-size: 20px; font-weight: 600; }
+.sys-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.35); border-top-color: #FFFFFF; animation: spin .8s linear infinite; }
+.sys-bar { height: 8px; border-radius: 99px; background: #ECEBF1; overflow: hidden; position: relative; }
+.sys-bar > div { height: 8px; border-radius: 99px; }
+.sys-bar > .run { width: 35%; background: #16161A; position: absolute; animation: indet 1.4s cubic-bezier(.4,0,.2,1) infinite; }
+.sys-bar > .bad { width: 100%; background: #B42318; }
+@keyframes indet { from { inset-inline-start: -35% } to { inset-inline-start: 100% } }
+.sys-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: #FFF1D6; color: #5C3A00; font-size: 14px; line-height: 1.6; }
+.sys-fail > span { flex: 1 1 320px; }
+.sys-fail button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: #16161A; color: #FFFFFF !important; font-size: 13px; font-weight: 500; cursor: pointer; }
+.sys-row { display: flex; flex-wrap: wrap; gap: 22px; }
+.sys-sk-card { min-width: 0; padding: 26px 28px; border-radius: 26px; background: #FFFFFF; display: flex; flex-direction: column; gap: 16px; }
+.sys-sk-g { flex: 1 1 170px; height: 196px; padding: 18px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+@media (max-width: 600px) { .sys-code > span { font-size: 96px; } .sys-card { padding: 32px 20px; } }
+
+/* admin "view as" strip */
+.adm.sys-viewing-wrap { min-height: 0; padding: 24px 24px 0; }
+.sys-viewing { max-width: 1440px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; background: #FFF1D6; color: #5C3A00; font-size: 14px; }
+.sys-viewing > span { flex: 1 1 300px; }
+.sys-viewing button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer; }
+.sys-viewing-wrap + .adm { padding-top: 16px; }
+.sys-pct { display: flex; align-items: center; gap: 12px; }
+.sys-pct .sys-bar { flex: 1; }
+.sys-pct .sys-bar > div { background: #16161A; }
+.sys-pct > b { min-width: 44px; text-align: end; font-weight: 500; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,81 @@
+import datetime as dt
+from decimal import Decimal
+
+from app.models import Role, SalesImport, SalesLine, Target
+from tests.conftest import login
+
+
+def _admin(client, make_user):
+    make_user("9000", Role.admin)
+    return {"Authorization": "Bearer " + login(client, "9000").json()["access_token"]}
+
+
+def _line(branch_id, day):
+    return SalesLine(import_id=1, branch_id=branch_id, sale_date=day, sold_at=dt.datetime.combine(day, dt.time(10)),
+                     invoice_no="1", item_code="x", item_name="x", packs=1, parts=0, quantity=Decimal(1),
+                     unit_price=Decimal(10), net_amount=Decimal(10), is_return=False)
+
+
+def test_tree_flags_and_unlisted(client, make_user, db):
+    h = _admin(client, make_user)
+    db.add(SalesImport(id=1, file_name="nov.xlsx", file_hash="h", date_from=dt.date(2026, 11, 1), date_to=dt.date(2026, 11, 21),
+                       unknown_branches="Moharam 2, B3"))
+    db.add_all([_line(1, dt.date(2026, 11, 5)), _line(2, dt.date(2026, 10, 5)), Target(branch_id=1, period="2026-11", line="total", value=Decimal(5000))])
+    db.commit()
+    r = client.get("/admin/structure", headers=h).json()
+    assert r["months"] == ["2026-11", "2026-10", "2026-09"] and r["month"] == "2026-11"
+    b = {x["name"]: x for s in r["sectors"] for a in s["areas"] for x in a["branches"]}
+    assert b["B1"]["target"] == 5000 and b["B1"]["has_sales"] and not b["B2"]["has_sales"] and b["B2"]["target"] is None
+    assert [u["name"] for u in r["unlisted"]] == ["Moharam 2"]  # B3 is a branch now
+    r = client.get("/admin/structure?month=2026-10", headers=h).json()
+    b = {x["name"]: x for s in r["sectors"] for a in s["areas"] for x in a["branches"]}
+    assert b["B2"]["has_sales"] and not b["B1"]["has_sales"]
+
+
+def test_add_edit_move(client, make_user):
+    h = _admin(client, make_user)
+    r = client.post("/admin/structure/branches", json={"code": "501", "name": "Moharam 2", "area_id": 2}, headers=h)
+    assert r.status_code == 201
+    bid = r.json()["id"]
+    assert client.post("/admin/structure/branches", json={"code": "502", "name": "Moharam 2", "area_id": 2}, headers=h).status_code == 409
+    assert client.patch(f"/admin/structure/branches/{bid}", json={"code": "503", "name": "Moharam II"}, headers=h).json()["name"] == "Moharam II"
+    assert client.post(f"/admin/structure/branches/{bid}/move", json={"area_id": 3}, headers=h).json()["area_id"] == 3
+    assert client.post(f"/admin/structure/branches/{bid}/move", json={"area_id": 99}, headers=h).status_code == 422
+
+
+def test_targets_grid(client, make_user, db):
+    h = _admin(client, make_user)
+    db.add_all([_line(1, dt.date(2026, 11, 5))] + [Target(branch_id=1, period=p, line="total", value=Decimal(100)) for p in ("2026-10", "2026-11", "2026-12")]
+               + [Target(branch_id=2, period="2026-Q4", line="total", value=Decimal(900))])
+    db.add(SalesImport(id=1, file_name="f", file_hash="h"))
+    db.commit()
+    r = client.get("/admin/structure/targets", headers=h).json()
+    assert r["periods"] == ["2026-11", "2026-12", "2026-Q4"] and r["period"] == "2026-11"
+    by = {x["name"]: x["lines"] for x in r["rows"]}
+    assert by["B1"]["total"] == {"value": 100, "source": "sheet"} and by["B2"]["total"]["source"] == "missing"
+    by = {x["name"]: x["lines"] for x in client.get("/admin/structure/targets?period=2026-Q4", headers=h).json()["rows"]}
+    assert by["B1"]["total"] == {"value": 300, "source": "months"} and by["B2"]["total"] == {"value": 900, "source": "sheet"}
+
+
+def test_overview_counts(client, make_user, db):
+    h = _admin(client, make_user)
+    make_user("2", Role.branch_manager)  # no scope -> an issue
+    db.add(SalesImport(id=1, file_name="f", file_hash="h", unknown_branches="X"))
+    db.add_all([_line(1, dt.date(2026, 11, 5)), _line(2, dt.date(2026, 11, 6)), _line(1, dt.date(2026, 10, 1)),
+                Target(branch_id=1, period="2026-11", line="total", value=Decimal(1))])
+    db.commit()
+    r = client.get("/admin/structure/overview", headers=h).json()
+    assert r["through"] == "2026-11-06" and r["users_with_issues"] == 1 and r["no_target"] == 3 and r["unlisted"] == 1
+    assert r["periods"][0] == {"period": "2026-11", "days_loaded": 2, "days": 30}
+    assert r["periods"][-1] == {"period": "2026-Q4", "days_loaded": 3, "days": 92}
+
+
+def test_change_log(client, make_user):
+    h = _admin(client, make_user)
+    client.post("/admin/accounts", json={"code": "77", "name": "Nour", "role": "owner", "password": "pass1234"}, headers=h)
+    client.patch("/admin/accounts/77", json={"name": "Nour", "role": "owner", "active": False}, headers=h)
+    bid = client.post("/admin/structure/branches", json={"code": "9", "name": "B9", "area_id": 1}, headers=h).json()["id"]
+    client.post(f"/admin/structure/branches/{bid}/move", json={"area_id": 3}, headers=h)
+    rows = client.get("/admin/structure/log", headers=h).json()
+    assert [(r["kind"], r["subject"]) for r in rows] == [("move", "B9"), ("addB", "B9"), ("off", "Nour"), ("add", "Nour")]
+    assert rows[0]["detail"] == "S2 · A3" and rows[0]["by"] == "User 9000"

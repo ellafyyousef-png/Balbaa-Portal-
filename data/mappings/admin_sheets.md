@@ -32,7 +32,8 @@ One row per branch and period. Re-uploading a (branch, period) replaces it; an e
 | إجمالي المبيعات | line `total` | EGP |
 | Pushing list | line `pushing` | EGP |
 | Cosmo must sale | line `must` | pieces |
-| الكوزمتكس | line `cosmetics` | EGP |
+| Cosmetics | line `cosmetics` | EGP (the older header الكوزمتكس is still read) |
+| TSF | line `tsf` | pieces. Threesixfive, the chain's own brand: sales lines whose item name contains the word (editable in Settings) |
 
 A quarter with no row of its own = sum of its months (worked out when read). Format proposed by Claude
 (2026-11-30) until the owner shares the real target sheet.

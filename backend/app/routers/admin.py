@@ -1,12 +1,16 @@
 import datetime as dt
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.importers import SheetError, import_branches, import_sales, import_sellers, import_targets, import_users
+from app.importers import (SheetError, import_branches, import_sales, import_sellers, import_targets, import_users,
+                           undo_sales_import)
+from app import jobs
+from app.audit import log
+from app.templates import FILE_NAMES, sample_sales, template
 from app.models import Branch, Role, SalesImport, SalesLine, User
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -28,10 +32,17 @@ async def _read(file: UploadFile) -> bytes:
     return content
 
 
+def _logged(db: Session, admin: User, file: UploadFile, kind: str, dry_run: bool, result: dict) -> dict:
+    """Log a real (not preview) import that saved something."""
+    if not dry_run and result.get("status") != "skipped_duplicate":
+        log(db, admin, "upload", file.filename or "upload.xlsx", kind)
+    return result
+
+
 @router.post("/branches")
-async def upload_branches(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+async def upload_branches(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_branches(db, await _read(file), dry_run)
+        return _logged(db, admin, file, "branches", dry_run, import_branches(db, await _read(file), dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
@@ -39,23 +50,23 @@ async def upload_branches(file: UploadFile, dry_run: bool = False, db: Session =
 @router.post("/users")
 async def upload_users(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_users(db, await _read(file), admin.id, dry_run)
+        return _logged(db, admin, file, "users", dry_run, import_users(db, await _read(file), admin.id, dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
 
 @router.post("/targets")
-async def upload_targets(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+async def upload_targets(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_targets(db, await _read(file), dry_run)
+        return _logged(db, admin, file, "targets", dry_run, import_targets(db, await _read(file), dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
 
 @router.post("/sellers")
-async def upload_sellers(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
+async def upload_sellers(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_sellers(db, await _read(file), dry_run)
+        return _logged(db, admin, file, "sellers", dry_run, import_sellers(db, await _read(file), dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
@@ -63,7 +74,7 @@ async def upload_sellers(file: UploadFile, dry_run: bool = False, db: Session = 
 @router.post("/sales")
 async def upload_sales(file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     try:
-        return import_sales(db, await _read(file), file.filename or "upload.xlsx", admin.id, dry_run)
+        return _logged(db, admin, file, "sales", dry_run, import_sales(db, await _read(file), file.filename or "upload.xlsx", admin.id, dry_run))
     except SheetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
@@ -72,21 +83,66 @@ async def upload_sales(file: UploadFile, dry_run: bool = False, db: Session = De
 def upload_history(
     limit: int = Query(20, ge=1, le=200), db: Session = Depends(get_db), _: User = Depends(require_admin)
 ) -> list[dict]:
-    """Sales files imported, newest first."""
+    """Sales files imported, newest first. status: imported | replaced (a newer file overwrote some or all of its
+    days) | undone. can_undo: the file's lines are all still there and the lines it replaced were kept."""
     rows = db.execute(
         select(SalesImport, User.name)
         .outerjoin(User, User.id == SalesImport.imported_by_id)
         .order_by(SalesImport.id.desc())
         .limit(limit)
     ).all()
-    return [
-        {
+    ids = [imp.id for imp, _ in rows]
+    present = dict(db.execute(
+        select(SalesLine.import_id, func.count()).where(SalesLine.import_id.in_(ids)).group_by(SalesLine.import_id)
+    ).all()) if ids else {}
+
+    def state(imp: SalesImport) -> str:
+        if imp.undone_at:
+            return "undone"
+        return "replaced" if present.get(imp.id, 0) < imp.rows_ok else "imported"
+
+    out = []
+    for imp, by in rows:
+        st = state(imp)
+        out.append({
             "id": imp.id, "file_name": imp.file_name, "imported_at": imp.imported_at, "imported_by": by,
             "date_from": imp.date_from, "date_to": imp.date_to, "rows_ok": imp.rows_ok, "rows_bad": imp.rows_bad,
             "unknown_branches": imp.unknown_branches.split(", ") if imp.unknown_branches else [],
-        }
-        for imp, by in rows
-    ]
+            "status": st, "can_undo": st == "imported" and imp.can_undo,
+        })
+    return out
+
+
+@router.post("/history/{import_id}/undo")
+def undo_upload(import_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+    """Take a sales file out and put back the days it replaced."""
+    imp = db.get(SalesImport, import_id)
+    if imp is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Import not found")
+    present = db.scalar(select(func.count()).select_from(SalesLine).where(SalesLine.import_id == imp.id))
+    if imp.undone_at or not imp.can_undo or present < imp.rows_ok:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This file can't be undone: a newer file replaced its days, or it was undone already")
+    back = undo_sales_import(db, imp)
+    log(db, admin, "undo", imp.file_name)
+    return {"status": "undone", "rows_removed": present, "rows_restored": back}
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@router.get("/templates/{kind}")
+def upload_template(kind: str, _: User = Depends(require_admin)) -> Response:
+    """A blank sheet with the headers the upload expects."""
+    if kind not in FILE_NAMES:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown template")
+    return Response(template(kind), media_type=XLSX,
+                    headers={"Content-Disposition": f'attachment; filename="{FILE_NAMES[kind]}"'})
+
+
+@router.get("/sample/sales")
+def upload_sample(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> Response:
+    """A small sales file to try the preview with (never imported by the screen)."""
+    return Response(sample_sales(db), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="sample_sales.xlsx"'})
 
 
 @router.get("/days")
@@ -112,3 +168,39 @@ def upload_days(
             for d in (start + dt.timedelta(days=i) for i in range(days))
         ],
     }
+
+
+# ---------- Background upload jobs (the Uploads tab uses these: percent bar, keeps running across tabs) ----------
+
+_IMPORTERS = {
+    "branches": lambda db, c, name, admin, dry, p: import_branches(db, c, dry, progress=p),
+    "users": lambda db, c, name, admin, dry, p: import_users(db, c, admin.id, dry, progress=p),
+    "targets": lambda db, c, name, admin, dry, p: import_targets(db, c, dry, progress=p),
+    "sellers": lambda db, c, name, admin, dry, p: import_sellers(db, c, dry, progress=p),
+    "sales": lambda db, c, name, admin, dry, p: import_sales(db, c, name, admin.id, dry, progress=p),
+}
+
+
+@router.post("/{kind}/jobs", status_code=status.HTTP_202_ACCEPTED)
+async def start_upload_job(kind: str, file: UploadFile, dry_run: bool = False, db: Session = Depends(get_db),
+                           admin: User = Depends(require_admin)) -> dict:
+    if kind not in _IMPORTERS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown sheet")
+    content, name, admin_id = await _read(file), file.filename or "upload.xlsx", admin.id
+
+    def work(db: Session, progress) -> dict:
+        me = db.get(User, admin_id)
+        result = _IMPORTERS[kind](db, content, name, me, dry_run, progress)
+        if not dry_run and result.get("status") != "skipped_duplicate":
+            log(db, me, "upload", name, kind)
+        return result
+
+    return jobs.start(admin_id, kind, name, dry_run, db.get_bind(), work)
+
+
+@router.get("/jobs/{job_id}")
+def upload_job(job_id: str, admin: User = Depends(require_admin)) -> dict:
+    job = jobs.get(job_id, admin.id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such upload")
+    return job

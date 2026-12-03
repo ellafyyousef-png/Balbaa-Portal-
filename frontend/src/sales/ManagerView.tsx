@@ -1,12 +1,15 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { englishCopy } from "../translit";
+import { Period, usePeriodData } from "../usePeriodData";
 import { Decision, LineKey, Me, Overview, Rec, myDecisions, recommend, recordDecision, salesOverview, undoDecision } from "../api";
 import { Lang, T } from "../i18n";
 import { day, headerDate, iso, throughDate } from "../admin/format";
 import { salesText } from "./text";
 import "../admin/admin.css";
 import "./sales.css";
+import { LoadingBody } from "../system/System";
 
 const ICONS = [
   "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z",
@@ -18,7 +21,6 @@ const ICONS = [
 const SPARK = "M12 3l1.9 5.6L19.5 10.5 13.9 12.4 12 18l-1.9-5.6L4.5 10.5l5.6-1.9z";
 const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
 const UNIT: Record<LineKey, "egp" | "pcs"> = { total: "egp", pushing: "egp", must: "pcs", cosmetics: "egp" };
-type Period = "month" | "quarter";
 type Sort = "pace" | "sales" | "left";
 type SSort = "sales" | "growth" | "avt" | "noi";
 const GLOBAL = ["admin", "top_management", "owner"];
@@ -36,8 +38,6 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const ar = lang === "ar";
   const [period, setPeriod] = useState<Period>("month");
   const [line, setLine] = useState<LineKey>("total");
-  const [data, setData] = useState<Overview | null>(null);
-  const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number>();
@@ -58,8 +58,12 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const savePrio = (v: typeof prio) => { setPrio(v); try { localStorage.setItem(prioKey, JSON.stringify(v)); } catch { /* storage off */ } };
   const [adding, setAdding] = useState(false);
   // decision engine: recommended actions (null = not available, fall back to the design's rules) and today's decisions
-  const [recs, setRecs] = useState<{ items: Rec[]; learned: number } | null>(null);
-  const [decs, setDecs] = useState<Decision[]>([]);
+  const [recsRaw, setRecs] = useState<{ items: Rec[]; learned: number } | null>(null);
+  const [decsRaw, setDecs] = useState<Decision[]>([]);
+  // English mode: names from the data in English letters (the owner's choice, 2026-12-02).
+  const en = lang === "en";
+  const recs = useMemo(() => (en && recsRaw ? englishCopy(recsRaw) : recsRaw), [en, recsRaw]);
+  const decs = useMemo(() => (en ? englishCopy(decsRaw) : decsRaw), [en, decsRaw]);
   useEffect(() => {
     // decision engine paused until the end of the project (owner, 2026-12-01): priorities use the design's rules.
     if (USE_ENGINE) recommend().then((r) => setRecs({ items: r.items, learned: r.learned_from })).catch(() => setRecs(null));
@@ -76,11 +80,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer]);
 
-  const load = useCallback(() => {
-    setFailed(false);
-    salesOverview(period).then(setData).catch(() => setFailed(true));
-  }, [period]);
-  useEffect(load, [load]);
+  const { data: rawData, failed, load, percent } = usePeriodData<Overview>(period, salesOverview, "sales");
+  const data = useMemo(() => (en && rawData ? englishCopy(rawData) : rawData), [en, rawData]);
   const showToast = (m: string) => { setToast(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 2600); };
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -158,8 +159,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     </div>
   );
 
-  if (failed) return shell(<section className="card sv-card" role="alert"><p className="sv-muted">{t.failed}</p><button type="button" className="b-out" style={{ alignSelf: "flex-start" }} onClick={load}>{t.retry}</button></section>);
-  if (!data) return shell(<section className="card sv-card"><p className="sv-muted">{t.loading}</p></section>);
+  if (failed) return shell(<LoadingBody lang={lang} failed onRetry={load} />);
+  if (!data) return shell(<LoadingBody lang={lang} percent={percent} />);
   if (!data.through || !data.period || !data.month) return shell(<section className="card sv-card"><p className="sv-muted">{t.noData}</p></section>);
 
   const P = data.period, MO = data.month, q = P.kind === "quarter";

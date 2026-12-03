@@ -3,7 +3,7 @@ import enum
 import datetime as dt
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -76,13 +76,13 @@ class SalesImport(Base):
     rows_ok: Mapped[int] = mapped_column(Integer, default=0)
     rows_bad: Mapped[int] = mapped_column(Integer, default=0)
     unknown_branches: Mapped[str | None] = mapped_column(String(2000))
+    # Undo (Daily upload tab): the lines this file replaced are kept until a later file replaces part of this one.
+    can_undo: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    undone_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class SalesLine(Base):
-    """One invoice line from the ERP sales export (16 columns, see data/mappings/sales_items.md)."""
-    __tablename__ = "sales_lines"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"))
+class _SalesLineColumns:
+    """The ERP sales columns, shared by live lines and lines a newer file replaced."""
     branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
     sale_date: Mapped[dt.date] = mapped_column(Date, index=True)
     sold_at: Mapped[dt.datetime] = mapped_column(DateTime)
@@ -103,6 +103,22 @@ class SalesLine(Base):
     seller_name: Mapped[str | None] = mapped_column(String(150))
 
 
+class SalesLine(_SalesLineColumns, Base):
+    """One invoice line from the ERP sales export (16 columns, see data/mappings/sales_items.md)."""
+    __tablename__ = "sales_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"))
+
+
+class ReplacedSalesLine(_SalesLineColumns, Base):
+    """A line a newer file replaced, kept so that newer file can be undone. Only kept while that file can still be
+    undone: once a later file replaces part of it, these rows are dropped (see importers.import_sales)."""
+    __tablename__ = "sales_lines_replaced"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    import_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"))
+    replaced_by_id: Mapped[int] = mapped_column(ForeignKey("sales_imports.id"), index=True)
+
+
 class Target(Base):
     """One target figure: branch × period × line. period is 'YYYY-MM' (month) or 'YYYY-Qn' (quarter).
     A missing quarter is the sum of its months (worked out when read, not stored)."""
@@ -111,7 +127,7 @@ class Target(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
     period: Mapped[str] = mapped_column(String(7), index=True)
-    line: Mapped[str] = mapped_column(String(20))  # total | pushing | must | cosmetics
+    line: Mapped[str] = mapped_column(String(20))  # total | pushing | must | cosmetics | tsf
     value: Mapped[Decimal] = mapped_column(Numeric(14, 2))
 
 
@@ -143,3 +159,23 @@ class Decision(Base):
     outcome_daily: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     uplift: Mapped[float | None] = mapped_column(Numeric(9, 4))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AdminLog(Base):
+    """One change made in the admin panel, for the Overview tab's "recent changes" list.
+    kind: upload | add | edit | pw | del | on | off | addB | editB | move | mypw | rules | deadline. The screen turns kind + subject into a sentence."""
+    __tablename__ = "admin_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    subject: Mapped[str] = mapped_column(String(255))
+    detail: Mapped[str | None] = mapped_column(String(255))
+
+
+class AppSetting(Base):
+    """Admin-editable settings as JSON text, one row per key (line_rules, upload_deadline_hour)."""
+    __tablename__ = "app_settings"
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

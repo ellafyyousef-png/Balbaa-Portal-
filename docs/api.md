@@ -18,6 +18,9 @@ Errors: 401 missing/invalid/expired token or inactive user.
 Roles: `admin`, `top_management`, `owner` (all branches), `sector_manager`, `area_manager`,
 `branch_manager`, `cosmetics_manager`, `supervisor` (scope from branch_id > area_id > sector_id).
 
+## PUT /auth/password (any signed-in user)
+Body `{"current": "...", "new": "..."}`. 204 on success. 403 if `current` is wrong (also for a "view as" token), 422 if `new` is shorter than 8 characters. Logged in the change log as kind `mypw`.
+
 ## POST /admin/uploads/branches (admin only)
 Multipart form, field `file` = branches .xlsx (columns in `data/mappings/admin_sheets.md`).
 Creates or updates sectors, areas and branches. A branch is matched by code first, then by name.
@@ -64,6 +67,16 @@ Sales files imported, newest first:
 `[{"id": 3, "file_name": "KPIS.xlsx", "imported_at": "...", "imported_by": "Admin", "date_from": "2026-10-01",
 "date_to": "2026-10-02", "rows_ok": 4, "rows_bad": 0, "unknown_branches": []}]`
 
+## POST /admin/uploads/history/{id}/undo (admin only)
+Takes a sales file out and puts back the days it replaced. → `{"status": "undone", "rows_removed", "rows_restored"}`. 409 if a newer file replaced some of its days, or it was undone already. The same file can be imported again afterwards. Logged as kind `undo`.
+History rows now carry `status` (`imported` | `replaced` | `undone`) and `can_undo`. Files imported before migration 0008 can't be undone (their replaced lines weren't kept).
+
+## GET /admin/uploads/templates/{kind} (admin only)
+`kind` = sales | branches | users | targets | sellers. A blank .xlsx with the headers the upload reads (404 for another kind). The targets template uses `Cosmetics`; the older `الكوزمتكس` header is still read.
+
+## GET /admin/uploads/sample/sales (admin only)
+A small sales file for yesterday, 5 lines for each of the first 3 branches. The screen only previews it (`dry_run=true`) and never imports it.
+
 ## GET /admin/uploads/days?end=2026-10-14&days=14 (admin only)
 How many branches have sales loaded on each day up to `end` (default today), oldest first:
 `{"total_branches": 15, "days": [{"date": "2026-10-01", "branches_loaded": 15}, ...]}`
@@ -84,6 +97,33 @@ sale invoices), `items` (sale lines; returns left out of both), and `lines.<line
 Line rules (owner, 2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (counted in pieces);
 cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
 
+## Admin › Users tab: `/admin/accounts` (admin only)
+- `GET /admin/accounts` → `users` (`code`, `name`, `role`, `active`, `scope` = `{level, id, name}` or null, `issue` =
+  `no_password` | `scope_missing` | `scope_unknown` (scope at a level the role doesn't use) | null), `scopes`
+  (`sector` / `area` / `branch` lists of `{id, name}`), `scope_level` (role → level it needs) and `min_password`.
+- `POST /admin/accounts` `{code, name, role, scope_id, password, active}` → 201 user. 409 if the code is used.
+- `PATCH /admin/accounts/{code}` `{name, role, scope_id, active, password?}`; an empty password keeps the old one.
+- `PUT /admin/accounts/{code}/password` `{password}`.
+- `DELETE /admin/accounts/{code}` → 204. Upload history keeps the file with no uploader. 409 if the user has recorded decisions (switch them off instead).
+An admin can't remove their own admin role, switch themselves off or delete themselves (422).
+
+## Admin › Branches tab: `/admin/structure` (admin only)
+- `GET /admin/structure?month=YYYY-MM` → `months` (the 3 months up to the newest sales day), `month`, `sectors`
+  (→ `areas` → `branches`: `id`, `code`, `name`, `target` = month total-line target or null, `has_sales`), and
+  `unlisted`: names the sales importer couldn't match (`name`, `files`, `last_file`, `last_date`), minus names that are branches now.
+- `POST /admin/structure/branches` `{code, name, area_id}` → 201. 409 if the code or name is used.
+- `PATCH /admin/structure/branches/{id}` `{code, name}`.
+- `POST /admin/structure/branches/{id}/move` `{area_id}`: the branch moves with all its history (owner, 2026-11-30).
+
+## GET /admin/structure/targets?period=YYYY-MM|YYYY-Qn (admin only)
+Read-only grid for the Targets tab. `periods` = this month, next month, this quarter (from the newest sales day).
+`rows`: per branch `name`, `area`, `sector_id`, `lines.<line>` = `{value, source}` where source is `sheet`,
+`months` (quarter worked out as the sum of its three months) or `missing`.
+
+## GET /admin/structure/overview (admin only)
+Counts for the Overview tab: `through` (newest sales day), `month`, `branches`, `periods` (the 3 months plus the
+quarter, each `{period, days_loaded, days}`), `users_with_issues`, `no_target` (branches with no total target this
+month) and `unlisted` (branch names in sales files that aren't branches).
 ## Decisions (decision engine)
 
 Managers' actions on weak branch lines are recorded, measured and learned from (`backend/app/engine`).
@@ -99,3 +139,30 @@ Actions: `push_line`, `transfer_stock`, `extra_seller`, `cross_sell`, `call_mana
   1 per branch line, at most 6 stock transfers and 4 extra sellers.
 
 Simulation with invented data: `python data/scripts/simulate_decision_engine.py --report out/report.md --invoices out/sales.xlsx`.
+
+## GET /admin/structure/log?limit=20 (admin only)
+Recent admin changes, newest first: `at`, `by` (admin name), `kind` (`upload` | `add` | `edit` | `pw` | `del` | `on` |
+`off` | `addB` | `editB` | `move`), `subject` (file, account or branch name) and `detail` (upload kind, or the new
+"sector · area" for a move). Written by the uploads, accounts and structure endpoints (table `admin_log`, migration 0006).
+
+## POST /admin/accounts/{code}/view-as (admin only)
+Returns `{access_token}`: a 1-hour, read-only token for that user, so the admin sees the portal exactly as they do.
+Any non-GET request with it gets 403, and it stops working if the admin is switched off. 422 for admins, switched-off
+accounts and accounts with an issue (no scope / no password).
+
+## Admin › Settings › Line rules: `/admin/settings/line-rules` (admin only)
+Which sales lines count toward each target line. `pushing` and `must` match the department column (القسم), `cosmetics` the category column (فئة التصنيف); exact match, case and outer spaces ignored.
+- `GET` → `{"rules": {"pushing": [...], "must": [...], "cosmetics": [...]}, "defaults": {...}, "columns": {"pushing": "department", ...}, "seen": {"department": [{"name", "rows"}], "category": [...]}}`. `seen` = values in the last ~3 months of sales, most rows first (max 60).
+- `PUT` body `{"pushing": [...], "must": [...], "cosmetics": [...]}` → same as GET. Names are trimmed and de-duplicated; each line needs 1–40 names (422 otherwise). Logged as kind `rules`, subject = the lines that changed.
+- The sales overview and decisions use the saved rules (each process re-reads them at most once a minute).
+
+## Admin › Settings › Daily upload deadline: `/admin/settings/upload-deadline` (admin only)
+- `GET` → `{"hour": 12, "default": 12}`. `PUT` body `{"hour": 0..23}` → same shape (422 outside 0–23). Logged as kind `deadline`.
+- The screen compares it with the browser's local hour: before it, a missing file for today is "due"; after it, it is an issue (Overview + Daily upload tab badge).
+
+## GET /beauty/overview?period=month|quarter (admin, owner, top management, beauty manager, beauty supervisor)
+The beauty screen. Lines: `cosmetics`, `must` (pieces) and `tsf` (Threesixfive, pieces: item name contains the word), counted by the admin's line rules. Advisors = the beauty sellers sheet, matched to sales lines by seller name. The beauty supervisor sees their area; the others see every branch. Other roles get 403.
+- `branches[]`: id, name, area_id, area, sector_id, sector, `lines.{cosmetics,must}` = `{sales, target, month_sales, last_same_days, advisors}` (advisors = the part sold by beauty advisors in the period), and `kpi` = cosmetics sale lines only: `inv` (invoices), `items` (lines), `ksales`, and the same for advisors as `a_inv`, `a_items`, `a_ksales`. AVT = ksales/inv, NOI/T = items/inv, RSP = ksales/items.
+- `daily[]`: date, each line and its advisors' part (`a_cosmetics`, `a_must`, `a_tsf`).
+- `advisors[]`: code, name, branch_id, `lines.{cosmetics,must}`, inv, items, ksales; one row per branch the advisor sold in, plus registered advisors of the scope with no sales yet (zeros). Sorted by cosmetics sales.
+- `through`, `period`, `month` as in `/sales/overview`.

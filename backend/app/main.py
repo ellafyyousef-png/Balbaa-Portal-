@@ -1,20 +1,24 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import settings
-from app.routers import admin, auth, decisions, sales
+from app.config import settings as app_settings
+from app.routers import accounts, admin, auth, beauty, decisions, sales, settings, structure
 
 app = FastAPI(title="Balbaa Portal API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=app_settings.cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(sales.router)
+app.include_router(accounts.router)
+app.include_router(structure.router)
 app.include_router(decisions.router)
+app.include_router(settings.router)
+app.include_router(beauty.router)
 
 
 @app.get("/health")

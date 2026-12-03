@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session
 
+from app import line_rules
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import Area, Branch, SalesLine, Sector, Target, User
@@ -22,23 +23,23 @@ def _is(col, *names: str):
     return func.lower(func.trim(col)).in_([n.lower() for n in names])
 
 
-# How each target line is counted from sales lines (owner, 2026-11-30):
-# pushing = القسم "pushing list"; must = القسم "cosmo must sales" (in pieces);
-# cosmetics = فئة التصنيف one of medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
-COSMETIC_CATEGORIES = ("medical cosmetics", "صبغات", "برفان", "مستحضرات تجميل", "مستلزمات اطفال", "مستلزمات أطفال")
-LINE_FILTER = {
-    "total": None,
-    "pushing": _is(SalesLine.department, "pushing list"),
-    "must": _is(SalesLine.department, "cosmo must sales", "cosmo must sale"),
-    "cosmetics": _is(SalesLine.category, *COSMETIC_CATEGORIES),
-}
-# "Cosmo must sale" targets are in pieces, the others in EGP.
-LINE_VALUE = {"must": SalesLine.quantity}
+def _filter(line: str):
+    """The condition for one line, from the admin's line rules (app/line_rules.py). None = every sales line."""
+    if line == "total":
+        return None
+    col, names = getattr(SalesLine, line_rules.COLUMN[line]), line_rules.current()[line]
+    if line in line_rules.CONTAINS:
+        return or_(*[func.lower(col).contains(n.lower(), autoescape=True) for n in names])
+    return _is(col, *names)
+
+
+# "Cosmo must sale" and TSF targets are in pieces, the others in EGP.
+LINE_VALUE = {"must": SalesLine.quantity, "tsf": SalesLine.quantity}
 
 
 def _amount(line: str):
     value = LINE_VALUE.get(line, SalesLine.net_amount)
-    cond = LINE_FILTER[line]
+    cond = _filter(line)
     return func.coalesce(func.sum(value if cond is None else case((cond, value), else_=0)), 0)
 
 
@@ -73,6 +74,20 @@ def _sum_by_branch(db: Session, ids: list[int], start: dt.date, end: dt.date) ->
     return {r.branch_id: {ln: Decimal(getattr(r, ln)) for ln in LINES} for r in db.execute(q)}
 
 
+def _invoice_counts(db: Session, keys: list, where: list, flag=None) -> dict[tuple, tuple[int, int]]:
+    """Distinct invoices per key (and how many of them have a line matching flag), counted in two steps: group the
+    lines by invoice first, then count. COUNT(DISTINCT ...) made Postgres sort every line of the period, which
+    is what made the quarter slow."""
+    inner_cols = [*keys, SalesLine.invoice_no]
+    if flag is not None:
+        inner_cols.append(func.max(case((flag, 1), else_=0)).label("f"))
+    inner = select(*inner_cols).where(*where).group_by(*keys, SalesLine.invoice_no).subquery()
+    outer_keys = [inner.c[k.name] for k in keys]
+    flagged = func.coalesce(func.sum(inner.c.f), 0) if flag is not None else func.sum(0)
+    q = select(*outer_keys, func.count().label("n"), flagged.label("f")).group_by(*outer_keys)
+    return {tuple(r[:len(keys)]): (int(r.n), int(r.f or 0)) for r in db.execute(q)}
+
+
 def _sellers(db: Session, ids: list[int], start: dt.date, through: dt.date, lm: tuple[dt.date, dt.date],
              month_start: dt.date) -> list[dict]:
     """One row per (branch, seller): line sales for the period, invoices and item lines (sales only, returns
@@ -83,21 +98,23 @@ def _sellers(db: Session, ids: list[int], start: dt.date, through: dt.date, lm: 
     def grouped(a: dt.date, b: dt.date, extra: bool = False):
         cols = [SalesLine.branch_id, name.label("seller"), *[_amount(ln).label(ln) for ln in LINES]]
         if extra:
-            cols += [func.count(func.distinct(case((sale_only, SalesLine.invoice_no)))).label("invoices"),
-                     func.coalesce(func.sum(case((sale_only, 1), else_=0)), 0).label("items")]
+            cols.append(func.coalesce(func.sum(case((sale_only, 1), else_=0)), 0).label("items"))
         q = (select(*cols).where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(a, b),
                                  SalesLine.seller_name.is_not(None), name != "")
              .group_by(SalesLine.branch_id, name))
         return {(r.branch_id, r.seller): r for r in db.execute(q)}
 
     now = grouped(start, through, extra=True)
+    invoices = _invoice_counts(db, [SalesLine.branch_id, name.label("seller")],
+                               [SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, through),
+                                SalesLine.seller_name.is_not(None), name != "", sale_only])
     month = now if month_start == start else grouped(month_start, through)
     last = grouped(*lm)
     out = []
     for (bid, seller), r in now.items():
         m, lr = month.get((bid, seller)), last.get((bid, seller))
         out.append({
-            "branch_id": bid, "name": seller, "invoices": int(r.invoices), "items": int(r.items),
+            "branch_id": bid, "name": seller, "invoices": invoices.get((bid, seller), (0, 0))[0], "items": int(r.items),
             "lines": {ln: {"sales": _num(getattr(r, ln)), "month_sales": _num(getattr(m, ln)) if m else 0.0,
                            "last_same_days": _num(getattr(lr, ln)) if lr else 0.0} for ln in LINES},
         })
@@ -115,6 +132,7 @@ def overview(
     user: User = Depends(get_current_user),
 ) -> dict:
     """Everything the manager screen needs for one period. Sales up to the newest loaded day in the user's scope."""
+    line_rules.refresh(db)
     ids = allowed_branch_ids(db, user)
     if not ids:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No branches in your scope")

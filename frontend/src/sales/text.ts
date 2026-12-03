@@ -115,7 +115,7 @@ const ar: typeof en = {
   recSub: (l: string, p: string, u: string) => l + " عند " + p + " من المعدل · الأثر المتوقع +" + u,
   recRule: " · تقدير مبدئي", recLearned: (n: string) => " · من " + n + " قراراً سابقاً",
   saveFailed: "تعذّر الحفظ. حاول مرة أخرى.",
-  lines: { total: "إجمالي المبيعات", pushing: "Pushing list", must: "Cosmo must sale", cosmetics: "الكوزمتكس" },
+  lines: { total: "إجمالي المبيعات", pushing: "Pushing list", must: "Cosmo must sale", cosmetics: "Cosmetics" },
   units: { egp: "ج.م", pcs: "قطعة" },
   noTarget: "بلا تارجت",
   noData: "لا توجد مبيعات مرفوعة لفروعك حتى الآن.",
