@@ -84,6 +84,7 @@
 .br-unl-i b { font-weight: 500; }
 .br-unl-i span { color: #55555F; }
 .br-unl-i button { align-self: flex-start; }
+.br-unl-i span.br-unl-h { color: #8E3A33; }
 .br-from { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #F6F5F9; font-size: 13px; }
 .br-from span { color: #6E6E7A; }
 .br-from b { font-weight: 500; }

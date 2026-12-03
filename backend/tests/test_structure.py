@@ -1,7 +1,7 @@
 import datetime as dt
 from decimal import Decimal
 
-from app.models import Role, SalesImport, SalesLine, Target
+from app.models import Role, SalesImport, SalesLine, Target, UnlistedSalesDay
 from tests.conftest import login
 
 
@@ -79,3 +79,23 @@ def test_change_log(client, make_user):
     rows = client.get("/admin/structure/log", headers=h).json()
     assert [(r["kind"], r["subject"]) for r in rows] == [("move", "B9"), ("addB", "B9"), ("off", "Nour"), ("add", "Nour")]
     assert rows[0]["detail"] == "S2 · A3" and rows[0]["by"] == "User 9000"
+
+
+def test_unlisted_size_newest_file_wins(client, make_user, db):
+    h = _admin(client, make_user)
+    d1, d2 = dt.date(2026, 11, 1), dt.date(2026, 11, 2)
+    db.add_all([SalesImport(id=1, file_name="a.xlsx", file_hash="a", unknown_branches="B1 2, Smal"),
+                SalesImport(id=2, file_name="b.xlsx", file_hash="b", unknown_branches="B1 2"),
+                SalesImport(id=3, file_name="c.xlsx", file_hash="c", unknown_branches="B1 2", undone_at=dt.datetime(2026, 11, 3)),
+                SalesImport(id=4, file_name="old.xlsx", file_hash="d", unknown_branches="Legacy")])
+    db.add_all([UnlistedSalesDay(import_id=1, name="B1 2", sale_date=d1, rows=10, net_amount=Decimal(100)),
+                UnlistedSalesDay(import_id=2, name="B1 2", sale_date=d1, rows=12, net_amount=Decimal(150)),  # replaces file 1's day
+                UnlistedSalesDay(import_id=2, name="B1 2", sale_date=d2, rows=5, net_amount=Decimal(-20)),
+                UnlistedSalesDay(import_id=3, name="B1 2", sale_date=d2, rows=99, net_amount=Decimal(9999)),  # undone
+                UnlistedSalesDay(import_id=1, name="Smal", sale_date=d1, rows=3, net_amount=Decimal(500))])
+    db.commit()
+    u = client.get("/admin/structure", headers=h).json()["unlisted"]
+    assert [x["name"] for x in u] == ["Smal", "B1 2", "Legacy"]  # biggest net first, names without sizes last
+    assert u[1] | {} == {"name": "B1 2", "rows": 17, "net": 130.0, "last_date": "2026-11-02", "last_file": "b.xlsx",
+                         "hint": {"kind": "second", "branch": "B1"}}
+    assert u[0]["hint"] is None and u[2]["rows"] is None and u[2]["net"] is None

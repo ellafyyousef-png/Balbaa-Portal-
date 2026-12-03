@@ -11,7 +11,7 @@ import pandas as pd
 from sqlalchemy import delete, func, insert, literal, select, update
 from sqlalchemy.orm import Session
 
-from app.models import (GLOBAL_ROLES, Area, BeautySeller, Branch, ReplacedSalesLine, Role, SalesImport, SalesLine, Sector,
+from app.models import (GLOBAL_ROLES, Area, BeautySeller, Branch, ReplacedSalesLine, Role, SalesImport, SalesLine, Sector, UnlistedSalesDay,
                         Target, User, _SalesLineColumns)
 from app.normalize import clean_text, name_key, person_key
 from app.security import hash_password
@@ -403,6 +403,7 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
 
     branches = {name_key(b.name): b.id for b in db.scalars(select(Branch))}
     lines, errors, unknown = [], [], {}
+    unlisted_days: dict[tuple[str, dt.date], tuple[int, Decimal]] = {}
     total = max(1, len(df))
     for i, (rec, stamp) in enumerate(zip(df.to_dict("records"), stamps), start=2):
         if i % 5000 == 0:
@@ -414,6 +415,12 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
             branch_id = branches.get(name_key(branch_name))
             if branch_id is None:
                 unknown[branch_name] = unknown.get(branch_name, 0) + 1
+                try:  # keep the size (lines and net per day) so the admin can judge the name before adding it
+                    key = (branch_name[:150], _sold_at(stamp).date())
+                    n, net = unlisted_days.get(key, (0, Decimal(0)))
+                    unlisted_days[key] = (n + 1, net + _dec(rec["net_amount"]))
+                except (ValueError, InvalidOperation, AttributeError):
+                    pass
                 continue
             for f in ("invoice_no", "item_code", "item_name"):
                 if not clean_text(rec[f]):
@@ -482,6 +489,9 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
         if victims:
             db.execute(delete(ReplacedSalesLine).where(ReplacedSalesLine.replaced_by_id.in_(victims)))
             db.execute(update(SalesImport).where(SalesImport.id.in_(victims)).values(can_undo=False))
+        if unlisted_days:
+            db.execute(insert(UnlistedSalesDay), [{"import_id": imp.id, "name": n, "sale_date": d, "rows": c, "net_amount": v}
+                                                  for (n, d), (c, v) in unlisted_days.items()])
         chunk = 5000
         for k in range(0, len(lines), chunk):
             db.execute(insert(SalesLine), [{**ln, "import_id": imp.id} for ln in lines[k:k + chunk]])
