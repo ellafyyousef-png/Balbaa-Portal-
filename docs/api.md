@@ -174,3 +174,10 @@ The beauty screen. Lines: `cosmetics`, `must` (pieces) and `tsf` (Threesixfive, 
 - `daily[]`: date, each line and its advisors' part (`a_cosmetics`, `a_must`, `a_tsf`).
 - `advisors[]`: code, name, branch_id, `lines.{cosmetics,must}`, inv, items, ksales; one row per branch the advisor sold in, plus registered advisors of the scope with no sales yet (zeros). Sorted by cosmetics sales.
 - `through`, `period`, `month` as in `/sales/overview`.
+
+## Reports
+
+- `POST /reports/xlsx` (any signed-in user): turns a table into an Excel file. Body `{file_name, title, subtitle,
+  rtl, groups: [{label, span}], columns: [..], kinds: ["text"|"num"|"pct"], rows: [[..]], total_last}`. The
+  screen builds the table from `GET /sales/overview` in the viewer's language and scope, so a report matches the
+  dashboards; `pct` values are percents (87.5 = 87.5%). Returns the .xlsx with the name in `filename*`.
