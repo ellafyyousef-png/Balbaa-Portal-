@@ -10,6 +10,7 @@ import TargetsTab from "./TargetsTab";
 import OverviewTab from "./OverviewTab";
 import SettingsView from "./SettingsView";
 import { BeautyBody } from "../beauty/BeautyView";
+import ManagerView from "../sales/ManagerView";
 import { uploads, useUploads } from "./uploadStore";
 import { settingsText } from "./settingsText";
 import "./admin.css";
@@ -27,7 +28,8 @@ const ICONS = [
 const ADMIN_NAV = 5;
 const SETTINGS_NAV = 6;
 const BEAUTY_NAV = 2; // opens the beauty screen inside the admin frame
-const LIVE_NAV = (i: number) => i >= ADMIN_NAV || i === BEAUTY_NAV;
+// Overview (0) and Branches (1) open the sales dashboard for all branches inside the admin frame; Branches opens its branch list.
+const LIVE_NAV = (i: number) => i >= ADMIN_NAV || i <= BEAUTY_NAV;
 const TAB_KEYS = ["overview", "uploads", "users", "branches", "targets"] as const;
 type Tab = (typeof TAB_KEYS)[number];
 // Shield icon from the design's Overview "data health" card, reused for the coming-soon tabs.
@@ -131,7 +133,12 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           </div>
         </aside>
 
-        {nav === BEAUTY_NAV ? (
+        {nav === 0 || nav === 1 ? (
+          <main className="adm-main sv">
+            <ManagerView key={nav} lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} list={nav === 1}
+              onListClose={() => setNav(0)} frame={(main, overlay) => <>{main}{overlay}</>} />
+          </main>
+        ) : nav === BEAUTY_NAV ? (
           <main className="adm-main sv">
             <BeautyBody lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} frame={(main, overlay) => <>{main}{overlay}</>} />
           </main>
