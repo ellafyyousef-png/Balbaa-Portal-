@@ -32,8 +32,11 @@ const pill = (p: number | null) => (p === null ? { background: "#ECEBF1", color:
 
 type M = { sales: number; target: number; hasTarget: boolean; expected: number; pace: number; ach: number; rem: number; perDay: number; growth: number };
 
-export default function ManagerView({ lang, setLang, user, onSignOut }:
-  { lang: Lang; setLang: (l: Lang) => void; user: Me; onSignOut: () => void }) {
+// frame: set when the admin panel shows this screen inside its own sidebar (Overview and Branches nav items);
+// list opens the branch list at once, and onListClose tells the panel it was closed.
+export default function ManagerView({ lang, setLang, user, onSignOut, frame, list: startList = false, onListClose }:
+  { lang: Lang; setLang: (l: Lang) => void; user: Me; onSignOut: () => void;
+    frame?: (main: React.ReactNode, overlay: React.ReactNode) => React.ReactElement; list?: boolean; onListClose?: () => void }) {
   const t = salesText(lang);
   const ar = lang === "ar";
   const [period, setPeriod] = useState<Period>("month");
@@ -42,7 +45,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number>();
   const [chip, setChip] = useState(-1); // -1 = whole scope; else index into the sector/area chips
-  const [drawer, setDrawer] = useState(false);
+  const [drawer, setDrawer] = useState(startList);
   const [picked, setPicked] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("pace");
@@ -72,7 +75,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const [draft, setDraft] = useState("");
   const openList = () => { setDrawer(true); setPicked(null); };
   const openBranch = (id: string) => { setDrawer(true); setPicked(id); };
-  const closeAll = () => { setDrawer(false); setPicked(null); };
+  const closeAll = () => { setDrawer(false); setPicked(null); onListClose?.(); };
   useEffect(() => {
     if (!drawer) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeAll(); };
@@ -104,7 +107,34 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   });
   const chipLabels = chipOpts.length > 1 ? [chipKind === "sector" ? t.allSectors : t.allAreas].concat(chipOpts.map((o) => o.name)) : [];
 
-  const shell = (body: React.ReactNode, overlay?: React.ReactNode) => (
+  const head = (
+    <header className="adm-head">
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <span className="date">{headerDate(lang, new Date())}</span>
+        <h1>{greeting}</h1>
+      </div>
+      <div className="head-actions">
+        {chipLabels.length > 0 && (
+          <div role="group" aria-label={chipKind === "sector" ? t.scopeL : t.areaL}>
+            {chipLabels.map((label, i) => (
+              <button key={i} type="button" className={"seg-btn" + (chip === i - 1 ? " on" : "")} aria-pressed={chip === i - 1} onClick={() => { setChip(i - 1); setPicked(null); }}>{label}</button>
+            ))}
+          </div>
+        )}
+        <button type="button" className="sv-search" onClick={openList}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" /></svg>
+          <span>{t.search}</span>
+        </button>
+        <div role="group" aria-label={t.langL}>
+          <button type="button" className={"seg-btn" + (!ar ? " on" : "")} aria-pressed={!ar} onClick={() => setLang("en")}>EN</button>
+          <button type="button" className={"seg-btn" + (ar ? " on" : "")} aria-pressed={ar} onClick={() => setLang("ar")}>ع</button>
+        </div>
+        <button type="button" className="b-out" onClick={onSignOut}>{t.signOut}</button>
+      </div>
+    </header>
+  );
+  const toastEl = toast && <div role="status" className="toast" style={{ transform: `translateX(${ar ? "50%" : "-50%"})` }}>{toast}</div>;
+  const shell = (body: React.ReactNode, overlay?: React.ReactNode) => frame ? frame(<>{head}{body}{toastEl}</>, overlay) : (
     <div className="adm" dir={ar ? "rtl" : "ltr"} lang={lang}>
       <div className="adm-wrap">
         <aside className="adm-side" aria-label={t.navLabel}>
@@ -127,34 +157,11 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
           </div>
         </aside>
         <main className="adm-main sv">
-          <header className="adm-head">
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <span className="date">{headerDate(lang, new Date())}</span>
-              <h1>{greeting}</h1>
-            </div>
-            <div className="head-actions">
-              {chipLabels.length > 0 && (
-                <div role="group" aria-label={chipKind === "sector" ? t.scopeL : t.areaL}>
-                  {chipLabels.map((label, i) => (
-                    <button key={i} type="button" className={"seg-btn" + (chip === i - 1 ? " on" : "")} aria-pressed={chip === i - 1} onClick={() => { setChip(i - 1); setPicked(null); }}>{label}</button>
-                  ))}
-                </div>
-              )}
-              <button type="button" className="sv-search" onClick={openList}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" /></svg>
-                <span>{t.search}</span>
-              </button>
-              <div role="group" aria-label={t.langL}>
-                <button type="button" className={"seg-btn" + (!ar ? " on" : "")} aria-pressed={!ar} onClick={() => setLang("en")}>EN</button>
-                <button type="button" className={"seg-btn" + (ar ? " on" : "")} aria-pressed={ar} onClick={() => setLang("ar")}>ع</button>
-              </div>
-              <button type="button" className="b-out" onClick={onSignOut}>{t.signOut}</button>
-            </div>
-          </header>
+          {head}
           {body}
         </main>
       </div>
-      {toast && <div role="status" className="toast" style={{ transform: `translateX(${ar ? "50%" : "-50%"})` }}>{toast}</div>}
+      {toastEl}
       {overlay}
     </div>
   );
