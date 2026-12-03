@@ -1,0 +1,357 @@
+import { useEffect, useRef, useState } from "react";
+import { ApiError, BranchesResult, ImportRow, RowError, SalesResult, uploadSheet } from "../api";
+import { Lang } from "../i18n";
+import type { UploadData } from "./AdminPanel";
+import { day, fmtN, iso, money, range, todayIso, weekdayShort, when } from "./format";
+import { AdminText, Kind, adminText } from "./text";
+
+type Wired = "sales" | "branches";
+const KINDS: Kind[] = ["sales", "branches", "targets", "users", "sellers"];
+const WIRED: Kind[] = ["sales", "branches"];
+const STEP_MS = 550; // design: one reading step every 550 ms
+
+type Result = { kind: "sales"; data: SalesResult } | { kind: "branches"; data: BranchesResult };
+type Up =
+  | { stage: "idle" }
+  | { stage: "reading"; file: File; kind: Wired; step: number }
+  | { stage: "preview"; file: File; kind: Wired; result: Result; importing: boolean }
+  | { stage: "done"; file: File; kind: Wired };
+
+function errorText(t: AdminText, e: unknown): string {
+  const s = e instanceof ApiError ? e.status : -1;
+  if (s === 403) return t.eForbidden;
+  if (s === 413) return t.eBig;
+  if (s === 0) return t.eOffline;
+  if (s === 422) return t.eFile((e as ApiError).detail ?? "");
+  return t.eFailed;
+}
+
+export default function UploadsTab({ lang, data, todayIn, onChanged, toast }: {
+  lang: Lang; data: UploadData; todayIn: boolean | null; onChanged: () => void; toast: (m: string) => void;
+}) {
+  const t = adminText(lang);
+  const [kind, setKind] = useState<Wired>("sales");
+  const [up, setUp] = useState<Up>({ stage: "idle" });
+  const [drag, setDrag] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The dry-run answer, kept aside until the reading steps have played.
+  const pending = useRef<{ ok: true; result: Result } | { ok: false } | null>(null);
+  const run = useRef(0);
+
+  const start = (file: File | undefined) => {
+    setDrag(false);
+    if (!file) return;
+    setError(null);
+    if (!file.name.toLowerCase().endsWith(".xlsx")) { setError(t.eType); return; }
+    const id = ++run.current;
+    pending.current = null;
+    setUp({ stage: "reading", file, kind, step: 0 });
+    uploadSheet(kind, file, true)
+      .then((d) => { if (run.current === id) pending.current = { ok: true, result: { kind, data: d } as Result }; })
+      .catch((e) => {
+        if (run.current !== id) return;
+        pending.current = { ok: false };
+        setError(errorText(t, e)); // shown once the reading box closes
+      });
+  };
+
+  // Reading steps: advance every 550 ms; after the last step, wait for the server, then show the preview.
+  useEffect(() => {
+    if (up.stage !== "reading") return;
+    const timer = window.setInterval(() => {
+      setUp((u) => {
+        if (u.stage !== "reading") return u;
+        if (u.step < 3) return { ...u, step: u.step + 1 };
+        const p = pending.current;
+        if (!p) return u;
+        if (!p.ok) return { stage: "idle" };
+        return { stage: "preview", file: u.file, kind: u.kind, result: p.result, importing: false };
+      });
+    }, STEP_MS);
+    return () => window.clearInterval(timer);
+  }, [up.stage]);
+
+  const cancel = () => { run.current++; pending.current = null; setError(null); setUp({ stage: "idle" }); };
+
+  const doImport = async () => {
+    if (up.stage !== "preview" || up.importing) return;
+    const { file, kind: k } = up;
+    const id = run.current;
+    setError(null);
+    setUp({ ...up, importing: true });
+    try {
+      const d = await uploadSheet(k, file);
+      if (run.current !== id) return;
+      if (k === "sales" && (d as SalesResult).status === "skipped_duplicate") {
+        setUp({ stage: "preview", file, kind: k, result: { kind: "sales", data: d as SalesResult }, importing: false });
+        return;
+      }
+      setUp({ stage: "done", file, kind: k });
+      toast(t.importedD(t.kinds[k]));
+      onChanged();
+    } catch (e) {
+      if (run.current !== id) return;
+      setError(errorText(t, e));
+      setUp((u) => (u.stage === "preview" ? { ...u, importing: false } : u));
+    }
+  };
+
+  return (
+    <>
+      <div className="row">
+        <section className="card up">
+          <div className="up-head">
+            <div>
+              <span className="eyebrow">{t.upL}</span>
+              <span className="up-t">{t.upT}</span>
+              <span className="up-d">{t.upD}</span>
+            </div>
+            {todayIn !== null && (
+              <span className={"today " + (todayIn ? "p-good" : "p-warn")}>{todayIn ? t.todayDone : t.todayMissing}</span>
+            )}
+          </div>
+
+          {error && up.stage !== "reading" && (
+            <div className="pv-note bad" role="alert"><b aria-hidden="true">!</b><span>{error}</span></div>
+          )}
+
+          {up.stage === "idle" && (
+            <>
+              <div className="kind-row">
+                <span id="kind-l">{t.kindL}:</span>
+                <div role="group" aria-labelledby="kind-l">
+                  {KINDS.map((k) => {
+                    const wired = WIRED.includes(k);
+                    return (
+                      <button key={k} type="button" className={"seg-btn" + (kind === k ? " on" : "")} aria-pressed={kind === k}
+                        disabled={!wired} onClick={() => { setKind(k as Wired); setError(null); }}>
+                        {t.kinds[k]}
+                        {!wired && <span className="soon-pill">{t.soon}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <label className={"drop" + (drag ? " over" : "")}
+                onDragOver={(e) => { e.preventDefault(); if (!drag) setDrag(true); }}
+                onDragLeave={() => setDrag(false)}
+                onDrop={(e) => { e.preventDefault(); start(e.dataTransfer.files?.[0]); }}>
+                <span className="drop-ic" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+                </span>
+                <span className="drop-t">{t.drop}</span>
+                <span className="muted">{t.or} <u>{t.browse}</u> · {t.accept}</span>
+                <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  aria-label={t.kinds[kind] + " · " + t.accept}
+                  onChange={(e) => { start(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+            </>
+          )}
+
+          {up.stage === "reading" && (
+            <div role="status" className="reading">
+              <div className="reading-h">
+                <span className="ring" aria-hidden="true" />
+                <b>{t.reading}</b>
+                <span className="muted ltr">{up.file.name}</span>
+              </div>
+              <div className="bar"><div style={{ width: Math.min(4, up.step + 1) * 25 + "%" }} /></div>
+              <ol className="steps">
+                {t.readSteps.map((label, i) => {
+                  const cls = i < up.step ? "done" : i === up.step ? "cur" : "";
+                  return <li key={i} className={cls}><span aria-hidden="true">{i < up.step ? "✓" : iso(lang, String(i + 1))}</span>{label}</li>;
+                })}
+              </ol>
+            </div>
+          )}
+
+          {up.stage === "preview" && (
+            <Preview t={t} lang={lang} file={up.file} result={up.result} importing={up.importing} onImport={doImport} onCancel={cancel} />
+          )}
+
+          {up.stage === "done" && (
+            <div role="status" className="up-done">
+              <span className="up-done-ic" aria-hidden="true">✓</span>
+              <span className="up-done-t"><b>{t.importedT}</b><span>{t.importedD(t.kinds[up.kind])}</span></span>
+              <button type="button" className="b-second" onClick={cancel}>{t.another}</button>
+            </div>
+          )}
+        </section>
+
+        <Calendar t={t} lang={lang} data={data} onRetry={onChanged} />
+      </div>
+      <History t={t} lang={lang} data={data} onRetry={onChanged} />
+    </>
+  );
+}
+
+function BadRows({ t, lang, bad, errors }: { t: AdminText; lang: Lang; bad: number; errors: RowError[] }) {
+  if (bad === 0) return null;
+  return (
+    <div className="pv-note bad">
+      <b aria-hidden="true">!</b>
+      <div>
+        <span>{t.badRows(fmtN(lang, bad))}{errors.length < bad ? " " + t.badMore(fmtN(lang, errors.length)) : ""}</span>
+        {errors.length > 0 && (
+          <ul>{errors.map((e) => <li key={e.row}>{t.rowL(fmtN(lang, e.row), e.reason)}</li>)}</ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Preview({ t, lang, file, result, importing, onImport, onCancel }: {
+  t: AdminText; lang: Lang; file: File; result: Result; importing: boolean; onImport: () => void; onCancel: () => void;
+}) {
+  const sep = lang === "ar" ? "، " : ", ";
+  let stats: [string, string][] = [];
+  const notes: { cls: "warn" | "ok"; mark: string; text: string }[] = [];
+  let bad: { n: number; errors: RowError[] } = { n: 0, errors: [] };
+  const dup = result.kind === "sales" && result.data.status === "skipped_duplicate";
+
+  if (result.kind === "sales" && result.data.status !== "skipped_duplicate") {
+    const r = result.data;
+    const oneDay = !!r.date_from && r.date_from === r.date_to;
+    stats = [
+      [t.pv.covers, range(lang, r.date_from, r.date_to, true)],
+      [t.pv.rows, fmtN(lang, r.rows_ok)],
+      [t.pv.branches, fmtN(lang, r.branches)],
+      [t.pv.sellers, fmtN(lang, r.sellers)],
+      [t.pv.net, money(lang, r.net_sales, t.egp)],
+    ];
+    if (r.unknown_branches.length) {
+      notes.push({ cls: "warn", mark: "!", text: t.warnUnknown(fmtN(lang, r.unknown_branches.length), r.unknown_branches.map((u) => u.name).join(sep)) });
+    }
+    if (r.rows_ok > 0) {
+      notes.push(r.days_already_loaded > 0
+        ? { cls: "warn", mark: "!", text: oneDay ? t.warnReplace : t.warnReplaceN }
+        : { cls: "ok", mark: "✓", text: oneDay ? t.okNew : t.okNewN });
+    }
+    bad = { n: r.rows_bad, errors: r.errors };
+  } else if (result.kind === "branches") {
+    const r = result.data;
+    // No "Rows" tile: the API doesn't report unchanged rows, so a total can't be shown honestly.
+    stats = [
+      [t.pv.added, fmtN(lang, r.created)],
+      [t.pv.changed, fmtN(lang, r.updated)],
+    ];
+    bad = { n: r.rows_bad, errors: r.errors };
+  }
+
+  return (
+    <div className="preview">
+      <div className="pv-head">
+        <div><b>{t.prevT}</b><span className="muted ltr">{file.name}</span></div>
+        <span className="pv-kind">{t.kinds[result.kind]}</span>
+      </div>
+      {stats.length > 0 && (
+        <div className="stats">
+          {stats.map(([k, v]) => <div key={k} className="stat"><span>{k}</span><b>{v}</b></div>)}
+        </div>
+      )}
+      {dup && <div className="pv-note warn" role="status"><b aria-hidden="true">!</b><span>{t.dup}</span></div>}
+      {notes.map((n, i) => <div key={i} className={"pv-note " + n.cls}><b aria-hidden="true">{n.mark}</b><span>{n.text}</span></div>)}
+      <BadRows t={t} lang={lang} bad={bad.n} errors={bad.errors} />
+      <div className="actions">
+        {!dup && (
+          <button type="button" className="b-primary b-dark" onClick={onImport} disabled={importing}>
+            {importing && <span className="spin" aria-hidden="true" />}
+            {t.importBtn}
+          </button>
+        )}
+        <button type="button" className="b-second" onClick={onCancel} disabled={importing}>{t.cancel}</button>
+      </div>
+    </div>
+  );
+}
+
+function Loading({ t, failed, onRetry }: { t: AdminText; failed: boolean; onRetry: () => void }) {
+  return failed ? (
+    <div className="pv-note bad" role="alert" style={{ alignItems: "center" }}>
+      <b aria-hidden="true">!</b><span style={{ flex: 1 }}>{t.eFailed}</span>
+      <button type="button" className="b-small" onClick={onRetry}>{t.retry}</button>
+    </div>
+  ) : <p className="muted" style={{ margin: 0 }}>{t.loading}</p>;
+}
+
+function Calendar({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: UploadData; onRetry: () => void }) {
+  const today = todayIso();
+  const cal = data.days;
+  const days = cal?.days ?? [];
+  const cells = days.map((d) => {
+    const dt = day(d.date);
+    const ok = d.branches_loaded > 0, isToday = d.date === today;
+    const state = ok ? "ok" : isToday ? "today" : "miss";
+    return {
+      key: d.date, state, wd: weekdayShort(lang, dt), day: iso(lang, String(dt.getDate())), ok, isToday,
+      tip: (ok ? t.calOk : isToday ? t.calToday : t.calMiss) + " · " + range(lang, d.date, d.date, false),
+    };
+  });
+  const missDays = cells.filter((c) => !c.ok && !c.isToday).map((c) => c.wd + " " + c.day);
+  const loaded = cells.filter((c) => c.ok).length;
+
+  return (
+    <section className="card cal">
+      <span className="eyebrow">{t.calL}</span>
+      <span className="card-t">{t.calT}</span>
+      {!cal ? <Loading t={t} failed={data.failed} onRetry={onRetry} /> : (
+        <>
+          <div className="cal-grid">
+            {cells.map((c) => (
+              <div key={c.key} title={c.tip} className={c.state}>
+                <span>{c.wd}</span><b>{c.day}</b><span className="sr">{c.tip}</span>
+              </div>
+            ))}
+          </div>
+          <div className="legend">
+            <span><i style={{ background: "#CDEAD2" }} />{t.calOk}</span>
+            <span><i style={{ background: "#F6CFCA" }} />{t.calMiss}</span>
+            <span><i style={{ border: "1.5px dashed #16161A" }} />{t.calToday}</span>
+          </div>
+          <div className="cal-sum">
+            <b>{t.calSumN(iso(lang, String(loaded)), iso(lang, String(cells.length)))}</b>
+            <span>{(missDays.length ? t.calMissList(missDays.join(lang === "ar" ? "، " : ", ")) : t.calAllIn) + " " + t.calBack}</span>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function History({ t, lang, data, onRetry }: { t: AdminText; lang: Lang; data: UploadData; onRetry: () => void }) {
+  const rows: ImportRow[] | null = data.history;
+  return (
+    <section className="card hist">
+      <span className="eyebrow">{t.histL}</span>
+      <span className="card-t">{t.histT}</span>
+      {!rows ? <Loading t={t} failed={data.failed} onRetry={onRetry} /> : rows.length === 0 ? (
+        <p className="muted" style={{ margin: 0 }}>{t.histEmpty}</p>
+      ) : (
+        <div className="tbox">
+          <table className="htable">
+            <thead><tr>{t.histCols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+            <tbody>
+              {rows.map((h) => (
+                <tr key={h.id}>
+                  <td className="fname">{h.file_name}</td>
+                  <td>{t.kinds.sales}</td>
+                  <td>{range(lang, h.date_from, h.date_to, false)}</td>
+                  <td className="rows">{h.rows_ok ? fmtN(lang, h.rows_ok) : "—"}</td>
+                  <td>{h.imported_by ?? "—"}</td>
+                  <td>{when(lang, h.imported_at, { today: t.today, yesterday: t.yesterday })}</td>
+                  <td>
+                    <span className="pill p-good">{t.stImported}</span>
+                    {h.rows_bad > 0 && <span className="sub">{t.histBad(fmtN(lang, h.rows_bad))}</span>}
+                    {h.unknown_branches.length > 0 && (
+                      <span className="sub" title={h.unknown_branches.join(lang === "ar" ? "، " : ", ")}>{t.histUnknown(fmtN(lang, h.unknown_branches.length))}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -17,3 +17,38 @@ Errors: 401 missing/invalid/expired token or inactive user.
 
 Roles: `admin`, `top_management`, `owner` (all branches), `sector_manager`, `area_manager`,
 `branch_manager`, `cosmetics_manager`, `supervisor` (scope from branch_id > area_id > sector_id).
+
+## POST /admin/uploads/branches (admin only)
+Multipart form, field `file` = branches .xlsx (columns in `data/mappings/admin_sheets.md`).
+Creates or updates sectors, areas and branches. A branch is matched by code first, then by name.
+Response: `{"created": 3, "updated": 1, "rows_bad": 0, "errors": [{"row": 5, "reason": "..."}]}`.
+422 when the file can't be read or a column is missing. 403 for non-admins.
+
+## POST /admin/uploads/sales (admin only)
+Multipart form, field `file` = ERP sales items .xlsx. Reads 16 columns only (`data/mappings/sales_items.md`).
+- Same file again (same SHA-256) → `{"status": "skipped_duplicate", "import_id": 1}`, nothing changes.
+- Otherwise, for every (branch, day) in the file, old lines are deleted and the file's lines inserted.
+- Branch names are matched loosely (spaces, أ/ا, ة/ه, ى/ي, ـ). Unknown branches are skipped and listed.
+
+Response:
+```json
+{"status": "imported", "import_id": 2, "rows_ok": 4890, "rows_bad": 3,
+ "errors": [{"row": 17, "reason": "Bad value"}],
+ "unknown_branches": [{"name": "فرع جديد", "rows": 120}],
+ "date_from": "2026-10-01", "date_to": "2026-10-04", "days_replaced": 4}
+```
+`errors` shows at most 50 rows; `rows_bad` is the full count.
+
+## GET /admin/uploads/history?limit=20 (admin only)
+Sales files imported, newest first:
+`[{"id": 3, "file_name": "KPIS.xlsx", "imported_at": "...", "imported_by": "Admin", "date_from": "2026-10-01",
+"date_to": "2026-10-02", "rows_ok": 4, "rows_bad": 0, "unknown_branches": []}]`
+
+## GET /admin/uploads/days?end=2026-10-14&days=14 (admin only)
+How many branches have sales loaded on each day up to `end` (default today), oldest first:
+`{"total_branches": 15, "days": [{"date": "2026-10-01", "branches_loaded": 15}, ...]}`
+
+## Preview before importing: `?dry_run=true`
+Both upload endpoints accept `?dry_run=true`. The file is read and checked exactly like a real import, then
+nothing is saved. Sales preview returns `"status": "preview"` plus `days_already_loaded` (days that importing
+would replace), `branches`, `sellers` and `net_sales` (string, sum of المجموع incl. returns).

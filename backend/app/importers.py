@@ -1,0 +1,232 @@
+"""Read admin Excel uploads. Mappings: data/mappings/admin_sheets.md and sales_items.md."""
+import datetime as dt
+import hashlib
+import io
+from decimal import Decimal, InvalidOperation
+
+import pandas as pd
+from sqlalchemy import delete, insert, select
+from sqlalchemy.orm import Session
+
+from app.models import Area, Branch, SalesImport, SalesLine, Sector
+from app.normalize import clean_text, name_key
+
+MAX_ERRORS_SHOWN = 50
+
+
+class SheetError(ValueError):
+    """The file can't be read at all (wrong format or missing columns)."""
+
+
+def read_sheet(content: bytes, required: list[str]) -> pd.DataFrame:
+    try:
+        df = pd.read_excel(io.BytesIO(content), dtype=str)
+    except Exception as exc:  # noqa: BLE001 - any read failure means a bad file
+        raise SheetError("Can't read the file. Upload an .xlsx file.") from exc
+    df.columns = [clean_text(c) or "" for c in df.columns]
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise SheetError(f"Missing columns: {', '.join(missing)}")
+    return df
+
+
+# ---------- Branches sheet ----------
+
+BRANCH_COLS = ["كود الفرع", "اسم الفرع", "المنطقة", "القطاع"]
+
+
+def import_branches(db: Session, content: bytes, dry_run: bool = False) -> dict:
+    df = read_sheet(content, BRANCH_COLS)
+    sectors = {s.name: s for s in db.scalars(select(Sector))}
+    areas = {a.name: a for a in db.scalars(select(Area))}
+    by_code = {b.code: b for b in db.scalars(select(Branch)) if b.code}
+    by_name = {b.name: b for b in db.scalars(select(Branch))}
+    created = updated = 0
+    errors, seen = [], set()
+
+    for i, rec in enumerate(df.to_dict("records"), start=2):
+        code, name, area_name, sector_name = (clean_text(rec[c]) for c in BRANCH_COLS)
+        if not all([code, name, area_name, sector_name]):
+            errors.append({"row": i, "reason": "Empty required cell"})
+            continue
+        if code in seen:
+            errors.append({"row": i, "reason": f"Branch code {code} repeated"})
+            continue
+        seen.add(code)
+
+        sector = sectors.get(sector_name)
+        if sector is None:
+            sector = sectors[sector_name] = Sector(name=sector_name)
+            db.add(sector)
+        area = areas.get(area_name)
+        if area is None:
+            area = areas[area_name] = Area(name=area_name, sector=sector)
+            db.add(area)
+        elif area.sector is not sector:
+            area.sector = sector
+
+        branch = by_code.get(code) or by_name.get(name)
+        other = by_name.get(name)
+        if other is not None and branch is not other:
+            errors.append({"row": i, "reason": f"Branch name {name} used by another code"})
+            continue
+        if branch is None:
+            branch = Branch(code=code, name=name, area=area)
+            db.add(branch)
+            created += 1
+        elif (branch.code, branch.name, branch.area) != (code, name, area):
+            by_name.pop(branch.name, None)
+            branch.code, branch.name, branch.area = code, name, area
+            updated += 1
+        by_code[code] = by_name[name] = branch
+
+    db.rollback() if dry_run else db.commit()
+    return {"dry_run": dry_run, "created": created, "updated": updated, "rows_bad": len(errors),
+            "errors": errors[:MAX_ERRORS_SHOWN]}
+
+
+# ---------- Sales sheet (16 columns) ----------
+
+SALES_COLS = {
+    "كود": "invoice_no",
+    "كود الصنف": "item_code",
+    "اسم الصنف": "item_name",
+    "عبوات": "packs",
+    "اجزاء": "parts",
+    "الكمية": "quantity",
+    "سعر البيع": "unit_price",
+    "المجموع": "net_amount",
+    "مبيعات": "line_type",
+    "نوع البيع": "sale_type",
+    "القسم": "department",
+    "فئة التصنيف": "category",
+    "الرصيد الحالي": "stock_raw",
+    "الفرع": "branch",
+    "البائع": "seller_name",
+}
+# Date and time come as one column "التاريخ + الوقت" or two columns "التاريخ" and "الوقت".
+DATETIME_COL, DATE_COL, TIME_COL = "التاريخ + الوقت", "التاريخ", "الوقت"
+RETURN_MARK = "مرتجعات"
+
+
+def _dec(v) -> Decimal:
+    return Decimal(clean_text(v).replace(",", ""))
+
+
+def _int(v) -> int:
+    d = _dec(v)
+    if d != d.to_integral_value():
+        raise InvalidOperation
+    return int(d)
+
+
+def _stock(v) -> tuple[int | None, int | None]:
+    s = clean_text(v)
+    if not s:
+        return None, None
+    packs, _, parts = s.partition(":")
+    return _int(packs), (_int(parts) if parts.strip() else 0)
+
+
+def _sold_at(raw: str) -> dt.datetime:
+    s = clean_text(raw).replace("-", "/")
+    for fmt in ("%Y/%m/%d %H:%M", "%Y/%m/%d %H:%M:%S", "%Y/%m/%d"):
+        try:
+            return dt.datetime.strptime(s, fmt)
+        except ValueError:
+            pass
+    raise ValueError
+
+
+def import_sales(db: Session, content: bytes, file_name: str, user_id: int | None, dry_run: bool = False) -> dict:
+    file_hash = hashlib.sha256(content).hexdigest()
+    old = db.scalar(select(SalesImport).where(SalesImport.file_hash == file_hash))
+    if old is not None:
+        return {"status": "skipped_duplicate", "import_id": old.id, "dry_run": dry_run}
+
+    df = read_sheet(content, list(SALES_COLS))
+    if DATETIME_COL in df.columns:
+        stamps = df[DATETIME_COL]
+    elif DATE_COL in df.columns and TIME_COL in df.columns:
+        stamps = df[DATE_COL].fillna("") + " " + df[TIME_COL].fillna("")
+    else:
+        raise SheetError(f"Missing columns: {DATETIME_COL}")
+    df = df.rename(columns=SALES_COLS)
+
+    branches = {name_key(b.name): b.id for b in db.scalars(select(Branch))}
+    lines, errors, unknown = [], [], {}
+    for i, (rec, stamp) in enumerate(zip(df.to_dict("records"), stamps), start=2):
+        try:
+            branch_name = clean_text(rec["branch"])
+            if not branch_name:
+                raise ValueError("Empty branch")
+            branch_id = branches.get(name_key(branch_name))
+            if branch_id is None:
+                unknown[branch_name] = unknown.get(branch_name, 0) + 1
+                continue
+            for f in ("invoice_no", "item_code", "item_name"):
+                if not clean_text(rec[f]):
+                    raise ValueError(f"Empty {f}")
+            sold_at = _sold_at(stamp)
+            stock_packs, stock_parts = _stock(rec["stock_raw"])
+            lines.append({
+                "branch_id": branch_id,
+                "sale_date": sold_at.date(),
+                "sold_at": sold_at,
+                "invoice_no": clean_text(rec["invoice_no"]),
+                "item_code": clean_text(rec["item_code"]),
+                "item_name": clean_text(rec["item_name"]),
+                "packs": _int(rec["packs"]),
+                "parts": _int(rec["parts"]),
+                "quantity": _dec(rec["quantity"]),
+                "unit_price": _dec(rec["unit_price"]),
+                "net_amount": _dec(rec["net_amount"]),
+                "is_return": RETURN_MARK in (clean_text(rec["line_type"]) or ""),
+                "sale_type": clean_text(rec["sale_type"]),
+                "department": clean_text(rec["department"]),
+                "category": clean_text(rec["category"]),
+                "stock_packs": stock_packs,
+                "stock_parts": stock_parts,
+                "seller_name": clean_text(rec["seller_name"]),
+            })
+        except (ValueError, InvalidOperation, AttributeError) as exc:
+            reason = str(exc) if isinstance(exc, ValueError) and str(exc) else "Bad value"
+            errors.append({"row": i, "reason": reason})
+
+    dates = [ln["sale_date"] for ln in lines]
+    imp = SalesImport(
+        file_name=file_name[:255], file_hash=file_hash, imported_by_id=user_id,
+        date_from=min(dates, default=None), date_to=max(dates, default=None),
+        rows_ok=len(lines), rows_bad=len(errors),
+        unknown_branches=", ".join(unknown)[:2000] or None,
+    )
+    db.add(imp)
+    db.flush()
+
+    # Replace by (branch, day): a newer file overwrites those days only.
+    pairs = {(ln["branch_id"], ln["sale_date"]) for ln in lines}
+    already = 0
+    for branch_id, day in pairs:
+        already += db.execute(
+            delete(SalesLine).where(SalesLine.branch_id == branch_id, SalesLine.sale_date == day)
+        ).rowcount > 0
+    if lines:
+        db.execute(insert(SalesLine), [{**ln, "import_id": imp.id} for ln in lines])
+    db.rollback() if dry_run else db.commit()
+
+    return {
+        "status": "preview" if dry_run else "imported",
+        "dry_run": dry_run,
+        "import_id": None if dry_run else imp.id,
+        "rows_ok": len(lines),
+        "rows_bad": len(errors),
+        "errors": errors[:MAX_ERRORS_SHOWN],
+        "unknown_branches": [{"name": n, "rows": c} for n, c in unknown.items()],
+        "date_from": imp.date_from,
+        "date_to": imp.date_to,
+        "days_replaced": len(pairs),
+        "days_already_loaded": already,
+        "branches": len({b for b, _ in pairs}),
+        "sellers": len({ln["seller_name"] for ln in lines if ln["seller_name"]}),
+        "net_sales": str(sum((ln["net_amount"] for ln in lines), Decimal(0))),
+    }

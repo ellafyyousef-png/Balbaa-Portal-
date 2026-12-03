@@ -1,0 +1,102 @@
+// The only place that talks to the backend (see docs/api.md).
+const BASE = import.meta.env.VITE_API_BASE ?? "/api";
+const TOKEN_KEY = "balbaa_token";
+
+export type Me = {
+  id: number;
+  employee_code: string;
+  name: string;
+  role: string;
+  sector_id: number | null;
+  area_id: number | null;
+  branch_id: number | null;
+  allowed_branch_ids: number[];
+};
+
+export class ApiError extends Error {
+  constructor(public status: number, public detail?: string) {
+    super(`HTTP ${status}`);
+  }
+}
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function saveToken(token: string, remember: boolean) {
+  clearToken();
+  (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+}
+
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, { ...init, headers });
+  } catch {
+    throw new ApiError(0); // backend not reachable
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(res.status, typeof body?.detail === "string" ? body.detail : undefined);
+  }
+  return res.json() as Promise<T>;
+}
+
+export function login(employee_code: string, password: string) {
+  return request<{ access_token: string; token_type: string }>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ employee_code, password }),
+  });
+}
+
+export function me() {
+  return request<Me>("/auth/me");
+}
+
+export type RowError = { row: number; reason: string };
+
+export type BranchesResult = { dry_run?: boolean; created: number; updated: number; rows_bad: number; errors: RowError[] };
+
+type SalesCounts = {
+  rows_ok: number; rows_bad: number; errors: RowError[];
+  unknown_branches: { name: string; rows: number }[];
+  date_from: string | null; date_to: string | null; days_replaced: number;
+  days_already_loaded: number; branches: number; sellers: number; net_sales: string;
+};
+
+export type SalesResult =
+  | { status: "skipped_duplicate"; import_id: number; dry_run?: boolean }
+  | ({ status: "imported"; import_id: number } & SalesCounts)
+  | ({ status: "preview"; import_id: null } & SalesCounts);
+
+// dry_run=true reads and checks the file exactly like a real import, then saves nothing.
+export function uploadSheet<K extends "sales" | "branches">(kind: K, file: File, dryRun = false) {
+  const body = new FormData();
+  body.append("file", file);
+  return request<K extends "sales" ? SalesResult : BranchesResult>(
+    `/admin/uploads/${kind}${dryRun ? "?dry_run=true" : ""}`, { method: "POST", body });
+}
+
+export type ImportRow = {
+  id: number; file_name: string; imported_at: string; imported_by: string | null;
+  date_from: string | null; date_to: string | null; rows_ok: number; rows_bad: number; unknown_branches: string[];
+};
+
+export type DaysResult = { total_branches: number; days: { date: string; branches_loaded: number }[] };
+
+export function uploadHistory() {
+  return request<ImportRow[]>("/admin/uploads/history?limit=20");
+}
+
+export function uploadDays(end?: string) {
+  return request<DaysResult>(`/admin/uploads/days?days=14${end ? "&end=" + end : ""}`);
+}

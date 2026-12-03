@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pandas as pd
 
+# The 16 columns the portal uses (owner, 2026-11-30). Every other column is ignored,
+# including discount, offer, expiry, order taker, customer data, tax and notes.
 COLUMNS = {
     "كود": "invoice_no",
     "كود الصنف": "item_code",
@@ -19,35 +21,20 @@ COLUMNS = {
     "عبوات": "packs",
     "اجزاء": "parts",
     "الكمية": "quantity",
-    "تاريخ الصلاحية": "expiry_month",
-    "رقم التشغيلة": "batch_no",
     "سعر البيع": "unit_price",
-    "% الخصم": "discount_pct",
     "المجموع": "net_amount",
-    "اجمالي الضريبة": "tax_amount",
-    "المجموع شامل الضريبة": "total_with_tax",
     "مبيعات": "line_type",
     "نوع البيع": "sale_type",
-    "كود العميل": "customer_code",
-    "اسم العميل": "customer_name",
-    "التليفونات المسجلة": "customer_phones",
-    "عميل تابع": "sub_customer",
-    "اسم العرض": "offer_name",
-    "التاريخ": "sale_date",
-    "الوقت": "sale_time",
     "القسم": "department",
     "فئة التصنيف": "category",
     "الرصيد الحالي": "current_stock_raw",
-    "ملاحظات": "notes",
     "الفرع": "branch",
-    "المخزن": "warehouse",
-    "الجهاز المستخدم": "device",
-    "المستخدم": "user",
     "البائع": "seller",
-    "مسئول تلقي الطلبات": "order_taker",
 }
+# Date and time: one column "التاريخ + الوقت", or two columns "التاريخ" and "الوقت".
+DATETIME_COL, DATE_COL, TIME_COL = "التاريخ + الوقت", "التاريخ", "الوقت"
 REQUIRED = ["invoice_no", "item_code", "item_name", "quantity", "unit_price",
-            "net_amount", "line_type", "sale_date"]
+            "net_amount", "line_type", "branch"]
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 
@@ -86,6 +73,12 @@ def clean(path):
     missing = [c for c in COLUMNS if c not in raw.columns]
     if missing:
         raise SystemExit(f"Not a sales-items sheet. Missing columns: {missing}")
+    if DATETIME_COL in raw.columns:
+        stamps = raw[DATETIME_COL]
+    elif DATE_COL in raw.columns and TIME_COL in raw.columns:
+        stamps = raw[DATE_COL].astype(str) + " " + raw[TIME_COL].fillna("00:00").astype(str)
+    else:
+        raise SystemExit(f"Not a sales-items sheet. Missing column: {DATETIME_COL}")
     df = raw[list(COLUMNS)].rename(columns=COLUMNS)
 
     good, bad = [], []
@@ -93,25 +86,23 @@ def clean(path):
         row, errors = {}, []
         for col in df.columns:
             row[col] = to_text(r[col])
-        for col in ["packs", "parts", "quantity", "unit_price", "discount_pct",
-                    "net_amount", "tax_amount", "total_with_tax"]:
+        for col in ["packs", "parts", "quantity", "unit_price", "net_amount"]:
             n = to_num(r[col])
             if n == "BAD":
                 errors.append(f"{col} not a number")
             row[col] = None if n == "BAD" else n
-        for col in ["invoice_no", "item_code", "customer_code"]:
+        for col in ["invoice_no", "item_code"]:
             if row[col] is not None:
                 row[col] = row[col].removesuffix(".0")
-        row["is_return"] = row["line_type"] == "[مرتجعات]"
-        row["sold_at"] = pd.to_datetime(f"{row['sale_date']} {row['sale_time'] or '00:00'}",
-                                        format="%Y/%m/%d %H:%M", errors="coerce")
+        row["is_return"] = "مرتجعات" in (row["line_type"] or "")
+        stamp = (to_text(stamps[i]) or "").replace("-", "/")
+        row["sold_at"] = pd.to_datetime(stamp, format="%Y/%m/%d %H:%M", errors="coerce")
+        if pd.isna(row["sold_at"]):
+            row["sold_at"] = pd.to_datetime(stamp, format="%Y/%m/%d", errors="coerce")
         if pd.isna(row["sold_at"]):
             errors.append("bad date/time")
-        if row["expiry_month"]:
-            exp = pd.to_datetime(row["expiry_month"], format="%Y/%m", errors="coerce")
-            if pd.isna(exp):
-                errors.append("bad expiry")
-            row["expiry_month"] = None if pd.isna(exp) else exp.date()
+        else:
+            row["sale_date"] = row["sold_at"].date()
         row["stock_packs"], row["stock_parts"] = parse_stock(r["current_stock_raw"])
         if row["stock_packs"] == "BAD":
             errors.append("bad current stock")
