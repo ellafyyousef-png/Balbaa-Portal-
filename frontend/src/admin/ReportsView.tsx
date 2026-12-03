@@ -7,6 +7,7 @@ import { englishCopy } from "../translit";
 import { useLoadPercent } from "../usePeriodData";
 import { iso, periodName, range, when } from "./format";
 import { reportsText } from "./reportsText";
+import { filesReady, rememberFiles, reportsData, reportsReady } from "./reportsCache";
 import "./users.css";
 
 // Stored file names keep the language they were made in; show them in the current one.
@@ -65,24 +66,24 @@ const band = (p: number | null) => (p === null ? "p-mute" : p >= 100 ? "p-good" 
 export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: string) => void }) {
   const t = reportsText(lang);
   const ar = lang === "ar";
-  const [raw, setRaw] = useState<{ month: Overview; quarter: Overview } | null>(null);
+  const [raw, setRaw] = useState<{ month: Overview; quarter: Overview } | null>(reportsReady);
   const [failed, setFailed] = useState(false);
   const [cat, setCat] = useState(0);
   const [pv, setPv] = useState<Key | null>(null);
   const [busy, setBusy] = useState(false);
-  const [files, setFiles] = useState<{ week: number; week_at: string[]; files: ReportFileRow[] } | null>(null);
+  const [files, setFiles] = useState<{ week: number; week_at: string[]; files: ReportFileRow[] } | null>(filesReady);
   const [aq, setAq] = useState("");
   const [bPeriod, setBPeriod] = useState("1");
   const [bLines, setBLines] = useState([true, true, false, false]);
   const [building, setBuilding] = useState(false);
-  const loadFiles = () => { reportFiles().then(setFiles).catch(() => setFiles((f) => f ?? { week: 0, week_at: [], files: [] })); };
+  const loadFiles = () => { reportFiles().then((f) => { rememberFiles(f); setFiles(f); }).catch(() => setFiles((f) => f ?? { week: 0, week_at: [], files: [] })); };
   useEffect(loadFiles, []);
 
   const load = () => {
     setFailed(false);
-    Promise.all([salesOverview("month"), salesOverview("quarter")]).then(([month, quarter]) => setRaw({ month, quarter })).catch(() => setFailed(true));
+    reportsData().then(setRaw).catch(() => setFailed(true));
   };
-  useEffect(load, []);
+  useEffect(() => { if (!raw) load(); }, []);
   const percent = useLoadPercent(!raw && !failed, "reports");
   const data = useMemo(() => (raw && !ar ? englishCopy(raw) : raw), [raw, ar]);
   useEffect(() => {

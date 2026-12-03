@@ -13,6 +13,8 @@ import { BeautyBody } from "../beauty/BeautyView";
 import ManagerView from "../sales/ManagerView";
 import ReportsView from "./ReportsView";
 import { reportsText } from "./reportsText";
+import { prefetchReports } from "./reportsCache";
+import { dropShared } from "../usePeriodData";
 import { uploads, useUploads } from "./uploadStore";
 import { settingsText } from "./settingsText";
 import "./admin.css";
@@ -70,6 +72,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   // The calendar ends at the newest day in the imported files, or today if nothing is loaded.
+  const refreshedOnce = useRef(false);
   const refresh = useCallback(async () => {
     setData((d) => ({ ...d, loading: true, failed: false }));
     try {
@@ -79,6 +82,9 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
       const days = await uploadDays(end);
       setData({ history, days, loading: false, failed: false });
       setRefreshedAt(new Date());
+      if (refreshedOnce.current) dropShared(); // later refreshes: the data may have changed, so fetch it again
+      refreshedOnce.current = true;
+      prefetchReports().catch(() => undefined);
     } catch {
       setData((d) => ({ ...d, loading: false, failed: true }));
     }
@@ -185,7 +191,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           {tab === "uploads" ? (
             <UploadsTab lang={lang} data={data} todayIn={todayIn} late={late} deadline={deadline} onChanged={refresh} toast={showToast} />
           ) : tab === "overview" ? (
-            <OverviewTab lang={lang} data={data} late={late} refreshedAt={refreshedAt} goTo={setTab} />
+            <OverviewTab lang={lang} data={data} todayIn={todayIn} late={late} deadline={deadline} refreshedAt={refreshedAt} goTo={setTab} />
           ) : tab === "targets" ? (
             <TargetsTab lang={lang} />
           ) : tab === "branches" ? (

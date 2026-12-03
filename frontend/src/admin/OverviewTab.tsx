@@ -3,7 +3,7 @@ import { englishCopy } from "../translit";
 import { AdminOverview, LogRow, getAdminOverview, getChangeLog } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
-import { clock, day, dayMonthYear, fmtN, iso, periodName, range, when } from "./format";
+import { clock, day, dayMonth, dayMonthYear, fmtN, iso, periodName, range, when } from "./format";
 import "./users.css";
 
 // Copy from the owner's design (AdminPanel.dc.html, tOverview). The design read files from a Drive folder;
@@ -17,6 +17,13 @@ const TX = {
       users: ["Users with a problem", "They can’t sign in, or see the wrong branches"],
       targets: (m: string) => [`Missing targets for ${m}`, "These branches show no achievement"],
       unlisted: ["Branch names in sales that aren’t in the list", "Their sales don’t count for any branch"],
+    },
+    ok: {
+      today: ["Today’s file is in", (d: string) => `Figures are up to date through ${d}`] as const,
+      wait: ["Today’s file isn’t due yet", (h: string) => `Upload it by ${h}`] as const,
+      users: ["All users are set up", "Everyone can sign in and sees the right branches"] as const,
+      targets: (m: string) => [`Targets for ${m} are complete`, (b: string) => `All ${b} branches have a target`] as const,
+      unlisted: ["Every branch name in sales is in the list", "All sales count toward their branches"] as const,
     },
     daysL: "DAYS LOADED", daysSub: (n: number, m: string) => `of ${n} days in ${m}`, toFix: "Need fixing before the next refresh", issuesL: "OPEN ISSUES",
     periodsL: "LOADED PERIODS", periodsT: "What the dashboards can show", complete: "Complete", partial: (a: number, b: number) => `Partial · ${a} of ${b} days`, running: "In progress", empty: "No data",
@@ -41,6 +48,13 @@ const TX = {
       targets: (m: string) => [`تارجت ناقص لشهر ${m}`, "هذه الفروع بلا نسبة تحقيق"],
       unlisted: ["أسماء فروع في المبيعات غير موجودة في القائمة", "مبيعاتها لا تُحسب لأي فرع"],
     },
+    ok: {
+      today: ["ملف اليوم مرفوع", (d: string) => `الأرقام محدّثة حتى ${d}`] as const,
+      wait: ["لم يحن موعد ملف اليوم بعد", (h: string) => `يُرفع قبل الساعة ${h}`] as const,
+      users: ["حسابات المستخدمين سليمة", "الجميع يستطيع الدخول ويرى فروعه الصحيحة"] as const,
+      targets: (m: string) => [`تارجت شهر ${m} مكتمل`, (b: string) => `كل الفروع لها تارجت · عدد الفروع: ${b}`] as const,
+      unlisted: ["كل أسماء الفروع في المبيعات موجودة في القائمة", "كل المبيعات تُحسب لفروعها"] as const,
+    },
     daysL: "أيام محمّلة", daysSub: (n: number, m: string) => `من ${n} يوماً في ${m}`, toFix: "تحتاج إصلاحاً قبل التحديث القادم", issuesL: "مشكلات مفتوحة",
     periodsL: "الفترات المحمّلة", periodsT: "ما تستطيع اللوحات عرضه", complete: "مكتمل", partial: (a: number, b: number) => `جزئي · ${a} من ${b} يوماً`, running: "جارٍ", empty: "بلا بيانات",
     filesL: "ملفات المبيعات", filesT: "آخر الملفات المستوردة", colFile: "الملف", colKind: "النوع", colCovers: "الفترة", colRows: "الصفوف", colStatus: "الحالة",
@@ -64,10 +78,14 @@ function moveLine(lang: "ar" | "en", b: string, detail: string): string {
   const h = m ? (lang === "ar" ? "من " : "from ") + dayMonthYear(lang, day(m[2])) : lang === "ar" ? "كل السجل" : "all history";
   return lang === "ar" ? `نقل ${b} إلى ${to} (${h})` : `Moved ${b} to ${to} (${h})`;
 }
+const TONE = {
+  bad: { background: "#FDECEA", color: "#B42318" }, warn: { background: "#FFF1D6", color: "#8A5300" },
+  ok: { background: "#E6F4EA", color: "#2F7D43" }, wait: { background: "#F1F0F5", color: "#6B6A75" },
+};
 const SHIELD = "M12 2l8 4v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z";
 
-export default function OverviewTab({ lang, data, late, refreshedAt, goTo }:
-  { lang: Lang; data: UploadData; late: boolean; refreshedAt: Date | null; goTo: (tab: "uploads" | "users" | "branches" | "targets") => void }) {
+export default function OverviewTab({ lang, data, todayIn, late, deadline, refreshedAt, goTo }:
+  { lang: Lang; data: UploadData; todayIn: boolean | null; late: boolean; deadline: number; refreshedAt: Date | null; goTo: (tab: "uploads" | "users" | "branches" | "targets") => void }) {
   const t = TX[lang];
   const ar = lang === "ar";
   const n = (x: number) => iso(lang, String(x));
@@ -87,12 +105,22 @@ export default function OverviewTab({ lang, data, late, refreshedAt, goTo }:
   if (!ov) return <section className="card us-card"><p className="muted">{t.loading}</p></section>;
 
   const monthOnly = (p: string) => periodName(lang, p).replace(/\s*\S+$/, "");
-  const issues = [
-    late && { n: "!", title: t.iss.today[0], sub: t.iss.today[1], bad: false, go: () => goTo("uploads") },
-    ov.users_with_issues > 0 && { n: n(ov.users_with_issues), title: t.iss.users[0], sub: t.iss.users[1], bad: true, go: () => goTo("users") },
-    ov.no_target > 0 && { n: n(ov.no_target), title: t.iss.targets(monthOnly(ov.month))[0], sub: t.iss.targets(monthOnly(ov.month))[1], bad: true, go: () => goTo("targets") },
-    ov.unlisted > 0 && { n: n(ov.unlisted), title: t.iss.unlisted[0], sub: t.iss.unlisted[1], bad: true, go: () => goTo("branches") },
-  ].filter(Boolean) as { n: string; title: string; sub: string; bad: boolean; go: () => void }[];
+  const tm = monthOnly(ov.month);
+  const tg = t.iss.targets(tm), tgOk = t.ok.targets(tm);
+  const checks: { n: string; title: string; sub: string; tone: "bad" | "warn" | "ok" | "wait"; go: () => void }[] = [
+    late ? { n: "!", title: t.iss.today[0], sub: t.iss.today[1], tone: "warn", go: () => goTo("uploads") }
+      : todayIn ? { n: "✓", title: t.ok.today[0], sub: ov.through ? t.ok.today[1](dayMonth(lang, new Date(ov.through + "T00:00"))) : "", tone: "ok", go: () => goTo("uploads") }
+      : { n: "…", title: t.ok.wait[0], sub: t.ok.wait[1](clock(lang, new Date(2000, 0, 1, deadline))), tone: "wait", go: () => goTo("uploads") },
+    ov.users_with_issues > 0 ? { n: n(ov.users_with_issues), title: t.iss.users[0], sub: t.iss.users[1], tone: "bad", go: () => goTo("users") }
+      : { n: "✓", title: t.ok.users[0], sub: t.ok.users[1], tone: "ok", go: () => goTo("users") },
+    ov.no_target > 0 ? { n: n(ov.no_target), title: tg[0], sub: tg[1], tone: "bad", go: () => goTo("targets") }
+      : { n: "✓", title: tgOk[0], sub: tgOk[1](n(ov.branches)), tone: "ok", go: () => goTo("targets") },
+    ov.unlisted > 0 ? { n: n(ov.unlisted), title: t.iss.unlisted[0], sub: t.iss.unlisted[1], tone: "bad", go: () => goTo("branches") }
+      : { n: "✓", title: t.ok.unlisted[0], sub: t.ok.unlisted[1], tone: "ok", go: () => goTo("branches") },
+  ];
+  const rank = { bad: 0, warn: 1, wait: 2, ok: 3 };
+  checks.sort((a, b) => rank[a.tone] - rank[b.tone]);
+  const issues = checks.filter((c) => c.tone === "bad" || c.tone === "warn");
   const total = (late ? 1 : 0) + ov.users_with_issues + ov.no_target + ov.unlisted;
   const cur = ov.periods[0];
   const pct = cur && cur.days ? cur.days_loaded / cur.days * 100 : 0;
@@ -108,9 +136,9 @@ export default function OverviewTab({ lang, data, late, refreshedAt, goTo }:
           </div>
           <h2>{t.heads[Math.min(4, issues.length)]}</h2>
           <div className="ov-iss">
-            {issues.map((i) => (
-              <button key={i.title} type="button" onClick={i.go}>
-                <span className="ov-n" style={i.bad ? { background: "#FDECEA", color: "#B42318" } : { background: "#FFF1D6", color: "#8A5300" }}>{i.n}</span>
+            {checks.map((i) => (
+              <button key={i.title} type="button" onClick={i.go} className={"ov-c-" + i.tone}>
+                <span className="ov-n" style={TONE[i.tone]}>{i.n}</span>
                 <span className="ov-it"><b>{i.title}</b><span>{i.sub}</span></span>
                 <span aria-hidden="true" className="ov-arr">{ar ? "←" : "→"}</span>
               </button>
