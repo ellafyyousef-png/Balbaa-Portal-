@@ -13,6 +13,7 @@ import { BeautyBody } from "../beauty/BeautyView";
 import ManagerView from "../sales/ManagerView";
 import ReportsView from "./ReportsView";
 import { reportsText } from "./reportsText";
+import { prefetchReports } from "./reportsCache";
 import { uploads, useUploads } from "./uploadStore";
 import { settingsText } from "./settingsText";
 import "./admin.css";
@@ -79,6 +80,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
       const days = await uploadDays(end);
       setData({ history, days, loading: false, failed: false });
       setRefreshedAt(new Date());
+      prefetchReports().catch(() => undefined); // background: the Reports screen then opens at once
     } catch {
       setData((d) => ({ ...d, loading: false, failed: true }));
     }
@@ -185,7 +187,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           {tab === "uploads" ? (
             <UploadsTab lang={lang} data={data} todayIn={todayIn} late={late} deadline={deadline} onChanged={refresh} toast={showToast} />
           ) : tab === "overview" ? (
-            <OverviewTab lang={lang} data={data} late={late} refreshedAt={refreshedAt} goTo={setTab} />
+            <OverviewTab lang={lang} data={data} todayIn={todayIn} late={late} deadline={deadline} refreshedAt={refreshedAt} goTo={setTab} />
           ) : tab === "targets" ? (
             <TargetsTab lang={lang} />
           ) : tab === "branches" ? (
