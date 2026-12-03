@@ -120,6 +120,7 @@ function LoginForm({ t, expired, onDone }: { t: Texts; expired: boolean; onDone:
   const [caps, setCaps] = useState(false);
   const [remember, setRemember] = useState(true);
   const [tried, setTried] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -186,10 +187,14 @@ function LoginForm({ t, expired, onDone }: { t: Texts; expired: boolean; onDone:
           {pwEmpty && <span className="hint">{t.pwEmpty}</span>}
           {caps && <span className="hint caps" role="status">{t.capsOn}</span>}
         </div>
-        <label className="check">
-          <input type="checkbox" checked={remember} onChange={() => setRemember(!remember)} />
-          {t.remember}
-        </label>
+        <div className="row-between">
+          <label className="check">
+            <input type="checkbox" checked={remember} onChange={() => setRemember(!remember)} />
+            {t.remember}
+          </label>
+          <button type="button" className="link" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>{t.forgot}</button>
+        </div>
+        {forgot && <div className="note info" role="status"><b aria-hidden="true">i</b><span>{t.forgotNote}</span></div>}
         <button type="submit" className="btn" disabled={busy}>
           {busy && <span className="spinner" aria-hidden="true" />}
           <span>{busy ? t.signingIn : t.signIn}</span>

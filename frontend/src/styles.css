@@ -28,6 +28,9 @@ h1 { margin: 0; font-size: 36px; font-weight: 400; letter-spacing: -0.02em; line
 .sub { margin: 0; font-size: 15px; color: var(--muted2); line-height: 1.6; }
 .note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5; }
 .note.warn { background: #FFF1D6; color: #6B4300; }
+.note.info { background: #EEF0F6; color: var(--ink); }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.link { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 14px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .note.err { background: #FDECEA; color: #8F1D14; }
 form { display: flex; flex-direction: column; gap: 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; }
