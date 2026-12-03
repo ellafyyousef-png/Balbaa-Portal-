@@ -173,9 +173,21 @@ class Decision(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class BranchMove(Base):
+    """One move of a branch to another area. start=None moves all history; a date keeps the days before it
+    with the old area. Branch.area_id always holds the current area; app/area_history.py builds the timeline."""
+    __tablename__ = "branch_moves"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
+    from_area_id: Mapped[int] = mapped_column(ForeignKey("areas.id"))
+    to_area_id: Mapped[int] = mapped_column(ForeignKey("areas.id"))
+    start: Mapped[dt.date | None] = mapped_column(Date)
+    at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class AdminLog(Base):
     """One change made in the admin panel, for the Overview tab's "recent changes" list.
-    kind: upload | add | edit | pw | del | on | off | addB | editB | move | mypw | rules | deadline. The screen turns kind + subject into a sentence."""
+    kind: upload | add | edit | pw | del | on | off | addB | editB | move | unmove | mypw | rules | deadline. The screen turns kind + subject into a sentence."""
     __tablename__ = "admin_log"
     id: Mapped[int] = mapped_column(primary_key=True)
     at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)

@@ -113,7 +113,15 @@ An admin can't remove their own admin role, switch themselves off or delete them
   `unlisted`: names the sales importer couldn't match (`name`, `files`, `last_file`, `last_date`), minus names that are branches now.
 - `POST /admin/structure/branches` `{code, name, area_id}` → 201. 409 if the code or name is used.
 - `PATCH /admin/structure/branches/{id}` `{code, name}`.
-- `POST /admin/structure/branches/{id}/move` `{area_id}`: the branch moves with all its history (owner, 2026-11-30).
+- `POST /admin/structure/branches/{id}/move` `{area_id, start?}`: without `start` the branch moves with all its history;
+  with `start` (a date) the days before it stay with the old area (table `branch_moves`, migration 0010). 422 for the
+  same area, an unknown area, or a date on or before the branch's last dated move.
+- `POST /admin/structure/branches/{id}/move/undo`: cancels the latest move; the branch goes back to the area it came
+  from with all its days. 404 when there is none. Logged as kind `unmove`. Each branch in `GET /admin/structure`
+  carries `move: {start, from}` (latest move, `start` null = all history) or `null`.
+- Sales and beauty overviews: a branch moved inside the period comes back as one row per area. Each row has `id`
+  (branch), `row` (unique key: the branch id, or `id@first-day` for later rows), `from` / `until` (its days, null =
+  open), sales counted on those days only, and targets split by the share of days. Sellers and advisors carry `row` too.
 
 ## GET /admin/structure/targets?period=YYYY-MM|YYYY-Qn (admin only)
 Read-only grid for the Targets tab. `periods` = this month, next month, this quarter (from the newest sales day).
@@ -142,8 +150,8 @@ Simulation with invented data: `python data/scripts/simulate_decision_engine.py 
 
 ## GET /admin/structure/log?limit=20 (admin only)
 Recent admin changes, newest first: `at`, `by` (admin name), `kind` (`upload` | `add` | `edit` | `pw` | `del` | `on` |
-`off` | `addB` | `editB` | `move`), `subject` (file, account or branch name) and `detail` (upload kind, or the new
-"sector · area" for a move). Written by the uploads, accounts and structure endpoints (table `admin_log`, migration 0006).
+`off` | `addB` | `editB` | `move` | `unmove`), `subject` (file, account or branch name) and `detail` (upload kind, or the new
+"sector · area" for a move, plus " · start date" for a move from a date). Written by the uploads, accounts and structure endpoints (table `admin_log`, migration 0006).
 
 ## POST /admin/accounts/{code}/view-as (admin only)
 Returns `{access_token}`: a 1-hour, read-only token for that user, so the admin sees the portal exactly as they do.

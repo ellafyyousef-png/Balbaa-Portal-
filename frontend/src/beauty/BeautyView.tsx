@@ -114,7 +114,7 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
   const P = data.period, isQ = P.kind === "quarter";
   const sel = chip >= 0 ? chipOpts[chip] : undefined;
   const rows = sel ? allRows.filter((b) => b.sector_id === sel.id) : allRows;
-  const byId = new Map(allRows.map((b) => [b.id, b]));
+  const byId = new Map(allRows.map((b) => [b.row, b]));
   const calc = (bs: Row[], ln: BeautyLine): M => {
     let sales = 0, salesT = 0, target = 0, sN = 0, sL = 0, adv = 0, has = false;
     bs.forEach((b) => {
@@ -188,10 +188,10 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
   const shift = ar ? "50%" : "-50%";
 
   // advisors in scope
-  const inScope = new Set(rows.map((b) => b.id));
-  const advKey = (a: BeautyAdvisor) => a.code + "|" + a.branch_id;
-  const advList = data.advisors.filter((a) => inScope.has(a.branch_id)).map((a) => {
-    const b = byId.get(a.branch_id)!, bs = b.lines[line].sales, bAvt = div(b.kpi.ksales, b.kpi.inv), aAvt = div(a.ksales, a.inv);
+  const inScope = new Set(rows.map((b) => b.row));
+  const advKey = (a: BeautyAdvisor) => a.code + "|" + a.row;
+  const advList = data.advisors.filter((a) => inScope.has(a.row)).map((a) => {
+    const b = byId.get(a.row)!, bs = b.lines[line].sales, bAvt = div(b.kpi.ksales, b.kpi.inv), aAvt = div(a.ksales, a.inv);
     return { a, b, sales: a.lines[line], share: div(a.lines[line], bs) * 100, avtGap: bAvt && aAvt ? (aAvt / bAvt - 1) * 100 : 0 };
   });
   const topAdv = advList.slice().sort((x, y) => y.sales - x.sales).slice(0, 5);
@@ -203,14 +203,14 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
     ? advList.filter((x) => hit(x.a.name, x.b.name)).sort(sort === "1" ? (x, y) => y.share - x.share : sort === "2" ? (x, y) => x.avtGap - y.avtGap : (x, y) => y.sales - x.sales)
       .map((x) => ({ id: advKey(x.a), name: x.a.name, sub: t.advSub(x.b.name, x.b.area), sales: fmt(x.sales) + " " + unit, note: "AVT " + sgn(x.avtGap), tag: pct(x.share), pill: ROSE }))
     : per.filter((x) => hit(x.b.name, x.b.area)).sort(sort === "1" ? (x, y) => y.m.sales - x.m.sales : sort === "2" ? (x, y) => x.m.share - y.m.share : (x, y) => (x.m.hasTarget ? x.m.pace : 1e9) - (y.m.hasTarget ? y.m.pace : 1e9))
-      .map((x) => ({ id: String(x.b.id), name: x.b.name, sub: t.brSub(x.b.area), sales: fmt(x.m.sales) + " " + unit, note: t.detAdvShare + " " + pct(x.m.share),
+      .map((x) => ({ id: x.b.row, name: x.b.name, sub: t.brSub(x.b.area), sales: fmt(x.m.sales) + " " + unit, note: t.detAdvShare + " " + pct(x.m.share),
         tag: x.m.hasTarget ? pct(x.m.pace) : t.noTarget, pill: pill(x.m.hasTarget ? x.m.pace : null) }));
   const pw = t.periodWords[isQ ? 1 : 0];
 
   let detail: React.ReactNode = null;
   if (dlg && pick !== null) {
     const advP = level === "adv" ? data.advisors.find((a) => advKey(a) === pick) : undefined;
-    const b = advP ? byId.get(advP.branch_id) : byId.get(Number(pick));
+    const b = advP ? byId.get(advP.row) : byId.get(pick ?? "");
     if (b) {
       const k = kpiOf([b]);
       const advK = advP ? [div(advP.ksales, advP.inv), div(advP.items, advP.inv), div(advP.ksales, advP.items)] : k.adv;

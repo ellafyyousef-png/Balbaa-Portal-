@@ -140,7 +140,7 @@ export function uploadDays(end?: string, days = 14) {
 export type LineKey = "total" | "pushing" | "must" | "cosmetics";
 export type LineFig = { sales: number; target: number | null; month_sales: number; last_same_days: number };
 export type OverviewBranch = {
-  id: number; name: string; area_id: number; area: string; sector_id: number; sector: string;
+  id: number; row: string; from: string | null; until: string | null; name: string; area_id: number; area: string; sector_id: number; sector: string;
   lines?: Record<LineKey, LineFig>;
 };
 export type Overview = {
@@ -152,7 +152,7 @@ export type Overview = {
   sellers?: OverviewSeller[];
 };
 export type OverviewSeller = {
-  branch_id: number; name: string; invoices: number; items: number;
+  branch_id: number; row: string; name: string; invoices: number; items: number;
   lines: Record<LineKey, { sales: number; month_sales: number; last_same_days: number }>;
 };
 
@@ -183,7 +183,7 @@ export const setAccountPassword = (code: string, password: string) =>
 export const deleteAccount = (code: string) => request<void>(`/admin/accounts/${code}`, { method: "DELETE" });
 
 // ---------- Admin › Branches tab (docs/api.md: /admin/structure)
-export type StructBranch = { id: number; code: string | null; name: string; target: number | null; has_sales: boolean };
+export type StructBranch = { id: number; code: string | null; name: string; target: number | null; has_sales: boolean; move: { start: string | null; from: number } | null };
 export type StructureResult = {
   month: string; months: string[];
   sectors: { id: number; name: string; areas: { id: number; name: string; branches: StructBranch[] }[] }[];
@@ -197,8 +197,9 @@ export const addBranch = (body: { code: string; name: string; area_id: number })
   request("/admin/structure/branches", { method: "POST", body: JSON.stringify(body) });
 export const editBranch = (id: number, body: { code: string; name: string }) =>
   request(`/admin/structure/branches/${id}`, { method: "PATCH", body: JSON.stringify(body) });
-export const moveBranch = (id: number, area_id: number) =>
-  request(`/admin/structure/branches/${id}/move`, { method: "POST", body: JSON.stringify({ area_id }) });
+export const moveBranch = (id: number, area_id: number, start: string | null) =>
+  request(`/admin/structure/branches/${id}/move`, { method: "POST", body: JSON.stringify({ area_id, start }) });
+export const undoMove = (id: number) => request(`/admin/structure/branches/${id}/move/undo`, { method: "POST" });
 
 // ---------- Admin › Targets tab (docs/api.md: /admin/structure/targets)
 export type TargetCell = { value: number | null; source: "sheet" | "months" | "missing" };
@@ -280,11 +281,11 @@ export async function sampleSalesFile(): Promise<File> {
 export type BeautyLine = "cosmetics" | "must" | "tsf";
 export type BeautyFig = { sales: number; target: number | null; month_sales: number; last_same_days: number; advisors: number };
 export type BeautyBranch = {
-  id: number; name: string; area_id: number; area: string; sector_id: number; sector: string;
+  id: number; row: string; from: string | null; until: string | null; name: string; area_id: number; area: string; sector_id: number; sector: string;
   lines?: Record<BeautyLine, BeautyFig>;
   kpi?: { inv: number; items: number; ksales: number; a_inv: number; a_items: number; a_ksales: number };
 };
-export type BeautyAdvisor = { code: string; name: string; branch_id: number; lines: Record<BeautyLine, number>; inv: number; items: number; ksales: number };
+export type BeautyAdvisor = { code: string; name: string; branch_id: number; row: string; lines: Record<BeautyLine, number>; inv: number; items: number; ksales: number };
 export type BeautyOverview = {
   through: string | null;
   period?: { kind: "month" | "quarter"; key: string; start: string; end: string; days: number; elapsed: number };

@@ -43,7 +43,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const timer = useRef<number>();
   const [chip, setChip] = useState(-1); // -1 = whole scope; else index into the sector/area chips
   const [drawer, setDrawer] = useState(false);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("pace");
   const [below, setBelow] = useState(false);
@@ -71,7 +71,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   }, []);
   const [draft, setDraft] = useState("");
   const openList = () => { setDrawer(true); setPicked(null); };
-  const openBranch = (id: number) => { setDrawer(true); setPicked(id); };
+  const openBranch = (id: string) => { setDrawer(true); setPicked(id); };
   const closeAll = () => { setDrawer(false); setPicked(null); };
   useEffect(() => {
     if (!drawer) return;
@@ -233,7 +233,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const qq = query.trim().toLowerCase();
   const list = rows.map((b) => ({ b, m: calc([b], line) })).filter((x) => (!qq || x.b.name.toLowerCase().includes(qq) || x.b.area.toLowerCase().includes(qq)) && (!below || (x.m.hasTarget && x.m.pace < 90)));
   list.sort(sort === "sales" ? (a, b) => b.m.sales - a.m.sales : sort === "left" ? (a, b) => b.m.rem - a.m.rem : (a, b) => (a.m.hasTarget ? a.m.pace : 1e9) - (b.m.hasTarget ? b.m.pace : 1e9));
-  const detB = picked === null ? undefined : allRows.find((b) => b.id === picked);
+  const detB = picked === null ? undefined : allRows.find((b) => b.row === picked);
   const pw = t.periodWords[P.kind === "quarter" ? 1 : 0];
   const drawerEl = drawer && (
     <div className="sv-dlg">
@@ -265,7 +265,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
           <div className="sv-dbody">
             {list.length === 0 && <p className="sv-muted" style={{ margin: "24px 10px", fontSize: 14 }}>{t.none}</p>}
             {list.map((x, i) => (
-              <button key={x.b.id} type="button" className="sv-rank" onClick={() => setPicked(x.b.id)}>
+              <button key={x.b.row} type="button" className="sv-rank" onClick={() => setPicked(x.b.row)}>
                 <span className="r">{iso(lang, String(i + 1))}</span>
                 <span className="nm"><b>{x.b.name}</b><span>{t.areaOf(x.b.area)}</span></span>
                 <span className="v"><span>{fmt(x.m.sales) + " " + unit}</span>{x.m.hasTarget && <small>{t.leftShort(fk(x.m.rem))}</small>}</span>
@@ -322,7 +322,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const auto: Task[] = isBranch
     ? allM.filter((x) => x.m.hasTarget && x.m.pace < 100).map((x) => ({ id: "push-" + x.ln, title: t.taskPush(t.lines[x.ln]), sub: t.taskPushSub(fmt(x.m.perDay), t.units[UNIT[x.ln]]), tag: t.tagToday, kind: 0 }))
       .concat([{ id: "team", title: t.taskTeam, sub: t.taskTeamSub, tag: t.tagToday, kind: 0 }])
-    : byPace.slice(0, 2).filter((x) => x.m.pace < 100).map((x) => ({ id: "call-" + x.b.id, title: t.taskCall(x.b.name), sub: t.taskCallSub(fmt(x.m.perDay), unit, t.perWords[q ? 1 : 0]), tag: t.tagToday, kind: 0 }));
+    : byPace.slice(0, 2).filter((x) => x.m.pace < 100).map((x) => ({ id: "call-" + x.b.row, title: t.taskCall(x.b.name), sub: t.taskCallSub(fmt(x.m.perDay), unit, t.perWords[q ? 1 : 0]), tag: t.tagToday, kind: 0 }));
   if (!isBranch && weakest && weakest.m.pace < 100) auto.push({ id: "line-" + weakest.ln, title: t.taskLine(t.lines[weakest.ln]), sub: t.taskLineSub(pct(weakest.m.pace)), tag: t.tagToday, kind: 0 });
   if (GLOBAL.includes(user.role) && rows.some((b) => b.lines!.total.target === null)) auto.push({ id: "review", title: t.taskReview, sub: t.taskReviewSub, tag: t.tagLater, kind: 1 });
   // engine tasks replace the rule-based ones when the server has recommendations; ticking one records the decision
@@ -385,9 +385,9 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   );
 
   // seller ranking, within the chosen scope (design: sellers card)
-  const inScope = new Map(rows.map((b) => [b.id, b]));
-  const sAll = (data.sellers ?? []).filter((x) => inScope.has(x.branch_id)).map((x) => {
-    const b = inScope.get(x.branch_id)!, f = x.lines[line], tot = x.lines.total.sales, bs = b.lines![line].sales;
+  const inScope = new Map(rows.map((b) => [b.row, b]));
+  const sAll = (data.sellers ?? []).filter((x) => inScope.has(x.row)).map((x) => {
+    const b = inScope.get(x.row)!, f = x.lines[line], tot = x.lines.total.sales, bs = b.lines![line].sales;
     return { x, b, sales: f.sales, share: bs > 0 ? f.sales / bs * 100 : 0, inv: x.invoices, avt: x.invoices ? tot / x.invoices : 0,
       noi: x.invoices ? x.items / x.invoices : 0, g: f.last_same_days ? (f.month_sales / f.last_same_days - 1) * 100 : null };
   });
@@ -548,7 +548,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             {byPace.slice(0, 3).map((x) => (
-              <button key={x.b.id} type="button" className="sv-worst" onClick={() => openBranch(x.b.id)}>
+              <button key={x.b.row} type="button" className="sv-worst" onClick={() => openBranch(x.b.row)}>
                 <span className="ini" aria-hidden="true">{x.b.name.replace(/^(ال|El-|Al-)/, "").charAt(0)}</span>
                 <span className="nm"><b>{x.b.name}</b><span>{t.areaOf(x.b.area)}</span></span>
                 <span className="sv-pill s" style={pill(x.m.pace)}>{pct(x.m.pace)}</span>
@@ -585,7 +585,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
             <thead><tr>{t.sCols.map((c, i) => <th key={i} style={{ textAlign: i < 2 ? "start" : "end" }}>{c}</th>)}</tr></thead>
             <tbody>
               {sRows.map((r, i) => (
-                <tr key={r.x.branch_id + "|" + r.x.name}>
+                <tr key={r.x.row + "|" + r.x.name}>
                   <td><span className="rk" style={medal[i] ?? { color: "#6E6E7A" }}>{iso(lang, String(i + 1))}</span></td>
                   <td><span className="who"><span className="ini" aria-hidden="true">{r.x.name.charAt(0)}</span>
                     <span className="nm"><b>{r.x.name}</b><span>{isBranch ? r.b.name : r.b.name + " · " + t.areaOf(r.b.area)}</span></span></span></td>

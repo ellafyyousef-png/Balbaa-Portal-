@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 from app import line_rules
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Area, Branch, SalesLine, Sector, Target, User
-from app.scope import allowed_branch_ids
+from app.area_history import Scope, Segment, scope
+from app.models import SalesLine, Target, User
 
 router = APIRouter(prefix="/sales", tags=["sales"])
 
@@ -65,13 +65,41 @@ def _same_days_last_month(through: dt.date) -> tuple[dt.date, dt.date]:
     return prev_start, min(prev_end, prev_start.replace(day=1) + dt.timedelta(days=through.day - 1))
 
 
-def _sum_by_branch(db: Session, ids: list[int], start: dt.date, end: dt.date) -> dict[int, dict[str, Decimal]]:
+def _sum_by_row(db: Session, sc: Scope, start: dt.date, end: dt.date) -> dict[str, dict[str, Decimal]]:
+    """Line totals per branch row (a branch moved "from a date" has one row per area)."""
     q: Select = (
-        select(SalesLine.branch_id, *[_amount(ln).label(ln) for ln in LINES])
-        .where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, end))
-        .group_by(SalesLine.branch_id)
+        select(sc.key, *[_amount(ln).label(ln) for ln in LINES])
+        .where(sc.where, SalesLine.sale_date.between(start, end))
+        .group_by(sc.key)
     )
-    return {r.branch_id: {ln: Decimal(getattr(r, ln)) for ln in LINES} for r in db.execute(q)}
+    return {r.row: {ln: Decimal(getattr(r, ln)) for ln in LINES} for r in db.execute(q)}
+
+
+def targets_for(db: Session, segs: list[Segment], key: str, months: list[str], lines: list[str]):
+    """target(segment, line): the period's own target, else (quarter) the sum of its months. A branch that moved
+    inside the period gets the part of each target that matches its days in that area."""
+    ids = sorted({s.branch_id for s in segs})
+    tg: dict[tuple[int, str, str], Decimal] = {}
+    for t in db.scalars(select(Target).where(Target.branch_id.in_(ids), Target.period.in_([key, *months]),
+                                             Target.line.in_(lines))):
+        tg[(t.branch_id, t.period, t.line)] = t.value
+
+    def bounds(p: str) -> tuple[dt.date, dt.date]:
+        if "Q" in p:
+            y, q = int(p[:4]), int(p[-1])
+            return dt.date(y, q * 3 - 2, 1), dt.date(y, q * 3, calendar.monthrange(y, q * 3)[1])
+        y, m = int(p[:4]), int(p[5:7])
+        return dt.date(y, m, 1), dt.date(y, m, calendar.monthrange(y, m)[1])
+
+    def target(s: Segment, ln: str) -> float | None:
+        bid = s.branch_id
+        if (bid, key, ln) in tg:
+            return _num(float(tg[(bid, key, ln)]) * s.share(*bounds(key)))
+        parts = [tg.get((bid, m, ln)) for m in months]
+        if len(months) > 1 and all(p is not None for p in parts):
+            return _num(sum(float(p) * s.share(*bounds(m)) for p, m in zip(parts, months)))
+        return None
+    return target
 
 
 def _invoice_counts(db: Session, keys: list, where: list, flag=None) -> dict[tuple, tuple[int, int]]:
@@ -88,7 +116,7 @@ def _invoice_counts(db: Session, keys: list, where: list, flag=None) -> dict[tup
     return {tuple(r[:len(keys)]): (int(r.n), int(r.f or 0)) for r in db.execute(q)}
 
 
-def _sellers(db: Session, ids: list[int], start: dt.date, through: dt.date, lm: tuple[dt.date, dt.date],
+def _sellers(db: Session, sc: Scope, start: dt.date, through: dt.date, lm: tuple[dt.date, dt.date],
              month_start: dt.date) -> list[dict]:
     """One row per (branch, seller): line sales for the period, invoices and item lines (sales only, returns
     left out), and the same-days-last-month figures for growth. Sellers are matched by name, as in the sheet."""
@@ -96,25 +124,26 @@ def _sellers(db: Session, ids: list[int], start: dt.date, through: dt.date, lm: 
     sale_only = SalesLine.is_return.is_(False)
 
     def grouped(a: dt.date, b: dt.date, extra: bool = False):
-        cols = [SalesLine.branch_id, name.label("seller"), *[_amount(ln).label(ln) for ln in LINES]]
+        cols = [sc.key, name.label("seller"), *[_amount(ln).label(ln) for ln in LINES]]
         if extra:
             cols.append(func.coalesce(func.sum(case((sale_only, 1), else_=0)), 0).label("items"))
-        q = (select(*cols).where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(a, b),
+        q = (select(*cols).where(sc.where, SalesLine.sale_date.between(a, b),
                                  SalesLine.seller_name.is_not(None), name != "")
-             .group_by(SalesLine.branch_id, name))
-        return {(r.branch_id, r.seller): r for r in db.execute(q)}
+             .group_by(sc.key, name))
+        return {(r.row, r.seller): r for r in db.execute(q)}
 
     now = grouped(start, through, extra=True)
-    invoices = _invoice_counts(db, [SalesLine.branch_id, name.label("seller")],
-                               [SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, through),
+    invoices = _invoice_counts(db, [sc.key, name.label("seller")],
+                               [sc.where, SalesLine.sale_date.between(start, through),
                                 SalesLine.seller_name.is_not(None), name != "", sale_only])
     month = now if month_start == start else grouped(month_start, through)
     last = grouped(*lm)
     out = []
-    for (bid, seller), r in now.items():
-        m, lr = month.get((bid, seller)), last.get((bid, seller))
+    for (row, seller), r in now.items():
+        m, lr = month.get((row, seller)), last.get((row, seller))
         out.append({
-            "branch_id": bid, "name": seller, "invoices": invoices.get((bid, seller), (0, 0))[0], "items": int(r.items),
+            "branch_id": int(row.split("@")[0]), "row": row, "name": seller,
+            "invoices": invoices.get((row, seller), (0, 0))[0], "items": int(r.items),
             "lines": {ln: {"sales": _num(getattr(r, ln)), "month_sales": _num(getattr(m, ln)) if m else 0.0,
                            "last_same_days": _num(getattr(lr, ln)) if lr else 0.0} for ln in LINES},
         })
@@ -133,52 +162,35 @@ def overview(
 ) -> dict:
     """Everything the manager screen needs for one period. Sales up to the newest loaded day in the user's scope."""
     line_rules.refresh(db)
-    ids = allowed_branch_ids(db, user)
-    if not ids:
+    sc = scope(db, user)
+    if not sc.segments:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No branches in your scope")
-    through = db.scalar(select(func.max(SalesLine.sale_date)).where(SalesLine.branch_id.in_(ids)))
-    branches = db.execute(
-        select(Branch.id, Branch.name, Area.id.label("area_id"), Area.name.label("area"), Sector.id.label("sector_id"),
-               Sector.name.label("sector"))
-        .join(Area, Branch.area_id == Area.id).join(Sector, Area.sector_id == Sector.id)
-        .where(Branch.id.in_(ids)).order_by(Branch.name)
-    ).all()
+    through = db.scalar(select(func.max(SalesLine.sale_date)).where(SalesLine.branch_id.in_(sc.branch_ids)))
     if through is None:
-        return {"through": None, "branches": [
-            {"id": b.id, "name": b.name, "area_id": b.area_id, "area": b.area, "sector_id": b.sector_id, "sector": b.sector}
-            for b in branches]}
+        return {"through": None, "branches": [s.meta() for s in sc.segments if s.end is None]}
 
     start, end, key, months = _period(period, through)
-    now = _sum_by_branch(db, ids, start, through)
     lm_start, lm_end = _same_days_last_month(through)
-    last = _sum_by_branch(db, ids, lm_start, lm_end)
-    month_now = now if period == "month" else _sum_by_branch(db, ids, through.replace(day=1), through)
-
-    # Targets: the period's own row; a quarter without one is the sum of its months.
-    tg: dict[tuple[int, str, str], Decimal] = {}
-    for t in db.scalars(select(Target).where(Target.branch_id.in_(ids), Target.period.in_([key, *months]))):
-        tg[(t.branch_id, t.period, t.line)] = t.value
-
-    def target(bid: int, ln: str) -> float | None:
-        if (bid, key, ln) in tg:
-            return _num(tg[(bid, key, ln)])
-        parts = [tg.get((bid, m, ln)) for m in months]
-        return _num(sum(parts)) if period == "quarter" and all(p is not None for p in parts) else None
+    rows = sc.within(start, through)
+    sc = Scope(sc.within(min(start, lm_start), through))
+    now = _sum_by_row(db, sc, start, through)
+    last = _sum_by_row(db, sc, lm_start, lm_end)
+    month_now = now if period == "month" else _sum_by_row(db, sc, through.replace(day=1), through)
+    target = targets_for(db, rows, key, months, LINES)
 
     zero = {ln: Decimal(0) for ln in LINES}
     out_branches = []
-    for b in branches:
-        s, l, mn = now.get(b.id, zero), last.get(b.id, zero), month_now.get(b.id, zero)
-        out_branches.append({
-            "id": b.id, "name": b.name, "area_id": b.area_id, "area": b.area, "sector_id": b.sector_id, "sector": b.sector,
-            "lines": {ln: {"sales": _num(s[ln]), "target": target(b.id, ln), "month_sales": _num(mn[ln]),
+    for b in rows:
+        s, l, mn = now.get(b.key, zero), last.get(b.key, zero), month_now.get(b.key, zero)
+        out_branches.append({**b.meta(),
+            "lines": {ln: {"sales": _num(s[ln]), "target": target(b, ln), "month_sales": _num(mn[ln]),
                            "last_same_days": _num(l[ln])} for ln in LINES},
         })
 
     # Daily series for the period, summed over the scope (the screen draws one line at a time).
     daily_q = (
         select(SalesLine.sale_date, *[_amount(ln).label(ln) for ln in LINES])
-        .where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(start, through))
+        .where(sc.where, SalesLine.sale_date.between(start, through))
         .group_by(SalesLine.sale_date).order_by(SalesLine.sale_date)
     )
     daily = [{"date": r.sale_date, **{ln: _num(getattr(r, ln)) for ln in LINES}} for r in db.execute(daily_q)]
@@ -190,5 +202,5 @@ def overview(
         "month": {"days": calendar.monthrange(through.year, through.month)[1], "elapsed": through.day},
         "branches": out_branches,
         "daily": daily,
-        "sellers": _sellers(db, ids, start, through, (lm_start, lm_end), through.replace(day=1)),
+        "sellers": _sellers(db, sc, start, through, (lm_start, lm_end), through.replace(day=1)),
     }
