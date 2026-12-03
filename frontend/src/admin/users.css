@@ -89,6 +89,14 @@
 .br-from span { color: #6E6E7A; }
 .br-from b { font-weight: 500; }
 .br-prev { padding: 12px 14px; border-radius: 14px; background: #FFF1D6; color: #5C3A00; font-size: 13px; line-height: 1.6; }
+.br-modes { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; }
+.br-modes legend { font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 8px; }
+.br-mode { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; cursor: pointer; background: #FFFFFF; box-shadow: inset 0 0 0 1px #E6E5EC; }
+.br-mode.on { background: #F6F5F9; box-shadow: inset 0 0 0 1.5px #16161A; }
+.br-mode input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: #16161A; flex: none; }
+.br-mode > span { display: flex; flex-direction: column; gap: 2px; }
+.br-mode b { font-weight: 500; font-size: 14px; }
+.br-mode > span > span { font-size: 12px; color: #6E6E7A; line-height: 1.5; }
 
 /* Admin › Targets tab (tTargets block). */
 .tg-card { padding: 22px 24px; gap: 14px; }

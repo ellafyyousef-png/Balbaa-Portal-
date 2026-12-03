@@ -1,5 +1,5 @@
-// Branches tab copy, from the owner's design (AdminPanel.dc.html). Moving keeps all history (owner, 2026-11-30),
-// so the design's "from a date" option is left out. Each unlisted name shows its invoice lines and net
+// Branches tab copy, from the owner's design (AdminPanel.dc.html). A move takes all history or only the days from
+// a date (owner, 2026-12-03); the latest move can be undone. Each unlisted name shows its invoice lines and net
 // sales (newest file per day), biggest first, with a likely match when one is close.
 const en = {
   monthL: "Month", addBranch: "Add branch",
@@ -14,11 +14,16 @@ const en = {
   hintSecond: (b: string) => `Probably a second ${b} branch`, hintTypo: (b: string) => `Did you mean ${b}?`,
   addAsBranch: "Add as a branch",
   newBranchT: "New branch", editBranchT: (n: string) => `Edit ${n}`, fBCode: "Branch code", fBName: "Branch name", fSector: "Sector", fArea: "Area",
-  eBCode: "Enter a numeric code that isn’t used.", eBName: "Enter the branch name.", useMove: "To change the area, use Move.",
+  eBCode: "Enter a numeric code that isn’t used.", eBName: "Enter the branch name.", useMove: "To change the area, use Move. It lets you choose what happens to the history.",
   branchSaved: (n: string) => `${n} saved`, branchAdded: (n: string) => `${n} added`,
   moveT: (b: string) => `Move ${b}`, moveFrom: "Now in", moveTo: "Move to",
   movePrevAll: (b: string, f: string, t: string) => `All of ${b}’s sales, sellers and targets will count for ${t} instead of ${f}.`,
+  movePrevFrom: (b: string, d: string, f: string, t: string) => `${b}’s sales from ${d} will count for ${t}. Before that they stay with ${f}.`,
+  moveHist: "Sales history", moveAll: "Move all history", moveAllD: "Every past month counts for the new area, as if the branch had always been there.",
+  moveFromL: "From a date", moveFromD: "Months before the date stay with the old area. From the date on, the new area.", moveDate: "Starting on",
+  eDate: "Choose a date after the branch’s last move.",
   moveBtn: "Move branch", moved: (b: string, t: string) => `${b} moved to ${t}`,
+  movedAll: "Moved", movedFrom: (d: string) => `Moved from ${d}`, undoMove: "Undo move", unmoved: (b: string) => `${b} is back in its old area`,
   save: "Save", addW: "Add", cancel: "Cancel", close: "Close",
   loading: "Loading branches…", failed: "Couldn’t load the branches.", retry: "Try again", saveFailed: "Couldn’t save. Try again.",
 };
@@ -36,11 +41,16 @@ const ar: typeof en = {
   hintSecond: (b) => `غالباً فرع ثانٍ ل${b}`, hintTypo: (b) => `هل تقصد ${b}؟`,
   addAsBranch: "أضفه كفرع",
   newBranchT: "فرع جديد", editBranchT: (n) => `تعديل ${n}`, fBCode: "كود الفرع", fBName: "اسم الفرع", fSector: "القطاع", fArea: "المنطقة",
-  eBCode: "اكتب كوداً رقمياً غير مستخدم.", eBName: "اكتب اسم الفرع.", useMove: "لتغيير المنطقة استخدم «نقل».",
+  eBCode: "اكتب كوداً رقمياً غير مستخدم.", eBName: "اكتب اسم الفرع.", useMove: "لتغيير المنطقة استخدم «نقل»، لتختار ما يحدث لسجل الفرع.",
   branchSaved: (n) => `تم حفظ ${n}`, branchAdded: (n) => `تمت إضافة ${n}`,
   moveT: (b) => `نقل ${b}`, moveFrom: "الآن في", moveTo: "انقله إلى",
   movePrevAll: (b, f, t) => `كل مبيعات ${b} وبائعيه والتارجت الخاص به ستُحسب لـ ${t} بدلاً من ${f}.`,
+  movePrevFrom: (b, d, f, t) => `مبيعات ${b} من ${d} ستُحسب لـ ${t}. وما قبلها يبقى لـ ${f}.`,
+  moveHist: "سجل المبيعات", moveAll: "انقل كل السجل", moveAllD: "كل الشهور السابقة تُحسب للمنطقة الجديدة، كأن الفرع كان فيها دائماً.",
+  moveFromL: "من تاريخ معيّن", moveFromD: "الشهور قبل التاريخ تبقى للمنطقة القديمة، ومن التاريخ للجديدة.", moveDate: "بدءاً من",
+  eDate: "اختر تاريخاً بعد آخر نقل للفرع.",
   moveBtn: "نقل الفرع", moved: (b, t) => `تم نقل ${b} إلى ${t}`,
+  movedAll: "منقول", movedFrom: (d) => `منقول من ${d}`, undoMove: "تراجع عن النقل", unmoved: (b) => `عاد ${b} إلى منطقته السابقة`,
   save: "حفظ", addW: "إضافة", cancel: "إلغاء", close: "إغلاق",
   loading: "جارٍ تحميل الفروع…", failed: "تعذّر تحميل الفروع.", retry: "حاول مرة أخرى", saveFailed: "تعذّر الحفظ. حاول مرة أخرى.",
 };

@@ -99,3 +99,39 @@ def test_unlisted_size_newest_file_wins(client, make_user, db):
     assert u[1] | {} == {"name": "B1 2", "rows": 17, "net": 130.0, "last_date": "2026-11-02", "last_file": "b.xlsx",
                          "hint": {"kind": "second", "branch": "B1"}}
     assert u[0]["hint"] is None and u[2]["rows"] is None and u[2]["net"] is None
+
+
+def test_move_from_a_date_splits_history(client, make_user, db):
+    from app.models import Role, Target
+    from tests.test_sales import headers
+    h = _admin(client, make_user)
+    db.add_all([_line(1, dt.date(2026, 10, 10)), _line(1, dt.date(2026, 11, 5)), _line(1, dt.date(2026, 11, 20)),
+                Target(branch_id=1, period="2026-11", line="total", value=Decimal(3000))])
+    db.add(SalesImport(id=1, file_name="f", file_hash="h"))
+    db.commit()
+    assert client.post("/admin/structure/branches/1/move", json={"area_id": 1}, headers=h).status_code == 422  # same area
+    r = client.post("/admin/structure/branches/1/move", json={"area_id": 2, "start": "2026-11-16"}, headers=h)
+    assert r.json()["area_id"] == 2
+    assert client.post("/admin/structure/branches/1/move", json={"area_id": 3, "start": "2026-11-01"}, headers=h).status_code == 422
+
+    make_user("201", Role.area_manager, area_id=1)
+    make_user("202", Role.area_manager, area_id=2)
+    make_user("203", Role.owner)
+    old = {b["row"]: b for b in client.get("/sales/overview", headers=headers(client, "201")).json()["branches"]}
+    new = {b["row"]: b for b in client.get("/sales/overview", headers=headers(client, "202")).json()["branches"]}
+    assert old["1"]["until"] == "2026-11-15" and old["1"]["lines"]["total"]["sales"] == _line(1, dt.date(2026, 11, 5)).net_amount
+    assert old["1"]["lines"]["total"]["last_same_days"] == float(_line(1, dt.date(2026, 10, 10)).net_amount)
+    b = new["1@2026-11-16"]
+    assert b["area_id"] == 2 and b["lines"]["total"]["last_same_days"] == 0.0
+    assert old["1"]["lines"]["total"]["target"] + b["lines"]["total"]["target"] == 3000.0  # split by days: 15 + 15
+    both = client.get("/sales/overview", headers=headers(client, "203")).json()["branches"]
+    assert [x["row"] for x in both if x["id"] == 1] == ["1", "1@2026-11-16"]
+    beauty = client.get("/beauty/overview", headers=headers(client, "203")).json()["branches"]
+    assert [x["row"] for x in beauty if x["id"] == 1] == ["1", "1@2026-11-16"]
+
+    tree = client.get("/admin/structure", headers=h).json()
+    moved = [b for s in tree["sectors"] for a in s["areas"] for b in a["branches"] if b["id"] == 1][0]
+    assert moved["move"] == {"start": "2026-11-16", "from": 1}
+    assert client.post("/admin/structure/branches/1/move/undo", headers=h).json()["area_id"] == 1
+    assert [x["row"] for x in client.get("/sales/overview", headers=headers(client, "203")).json()["branches"] if x["id"] == 1] == ["1"]
+    assert client.post("/admin/structure/branches/1/move/undo", headers=h).status_code == 404

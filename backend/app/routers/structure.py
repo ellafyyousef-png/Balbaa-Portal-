@@ -1,6 +1,6 @@
 """Admin › Branches tab: the sector → area → branch tree with per-month flags, branch names seen in sales
 files that aren't branches yet, and add / edit / move one branch. Moving keeps all history with the branch
-(owner decision 2026-11-30: no "from a date" split for now)."""
+A move takes all history, or only the days from a date on (app/area_history.py); the latest move can be undone."""
 import datetime as dt
 import difflib
 import re
@@ -11,7 +11,8 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AdminLog, Area, Branch, SalesImport, SalesLine, Sector, Target, UnlistedSalesDay, User
+from app.area_history import timelines
+from app.models import AdminLog, Area, Branch, BranchMove, SalesImport, SalesLine, Sector, Target, UnlistedSalesDay, User
 from app.normalize import name_key
 from app.audit import log
 from app.routers.admin import require_admin
@@ -36,13 +37,15 @@ def structure(month: str | None = None, db: Session = Depends(get_db), _: User =
     targets = dict(db.execute(select(Target.branch_id, Target.value).where(Target.period == month, Target.line == "total")).all())
     with_sales = set(db.scalars(select(distinct(SalesLine.branch_id)).where(SalesLine.sale_date >= start, SalesLine.sale_date < end)))
 
+    moves = {m.branch_id: m for m in db.scalars(select(BranchMove).order_by(BranchMove.id))}  # latest per branch
     sectors = []
     for s in db.scalars(select(Sector).order_by(Sector.name)):
         areas = []
         for a in sorted(s.areas, key=lambda x: x.name):
             areas.append({"id": a.id, "name": a.name, "branches": [
                 {"id": b.id, "code": b.code, "name": b.name,
-                 "target": float(targets[b.id]) if b.id in targets else None, "has_sales": b.id in with_sales}
+                 "target": float(targets[b.id]) if b.id in targets else None, "has_sales": b.id in with_sales,
+                 "move": {"start": moves[b.id].start, "from": moves[b.id].from_area_id} if b.id in moves else None}
                 for b in sorted(a.branches, key=lambda x: x.name)]})
         sectors.append({"id": s.id, "name": s.name, "areas": areas})
 
@@ -114,6 +117,7 @@ class NewBranch(BranchIn):
 
 class MoveIn(BaseModel):
     area_id: int
+    start: dt.date | None = None  # None = all history moves; a date keeps the days before it with the old area
 
 
 def _clash(db: Session, body: BranchIn, skip_id: int | None = None) -> None:
@@ -159,12 +163,32 @@ def edit_branch(branch_id: int, body: BranchIn, db: Session = Depends(get_db), a
 @router.post("/branches/{branch_id}/move")
 def move_branch(branch_id: int, body: MoveIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
     b = _branch(db, branch_id)
-    if db.get(Area, body.area_id) is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown area")
     area = db.get(Area, body.area_id)
-    b.area_id = body.area_id
+    if area is None or area.id == b.area_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown area")
+    last_start = timelines(db)[b.id][-1][0]
+    if body.start is not None and last_start is not None and body.start <= last_start:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start must be after the last move")
+    db.add(BranchMove(branch_id=b.id, from_area_id=b.area_id, to_area_id=area.id, start=body.start))
+    b.area_id = area.id
     db.commit()
-    log(db, admin, "move", b.name, f"{area.sector.name} · {area.name}")
+    where = f"{area.sector.name} · {area.name}"
+    log(db, admin, "move", b.name, where if body.start is None else f"{where} · {body.start.isoformat()}")
+    return _out(b)
+
+
+@router.post("/branches/{branch_id}/move/undo")
+def undo_move(branch_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+    """Cancel the branch's latest move: it goes back to the area it came from, with all its days."""
+    b = _branch(db, branch_id)
+    m = db.scalar(select(BranchMove).where(BranchMove.branch_id == b.id).order_by(BranchMove.id.desc()).limit(1))
+    if m is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This branch has no move to undo")
+    b.area_id = m.from_area_id
+    db.delete(m)
+    db.commit()
+    area = db.get(Area, b.area_id)
+    log(db, admin, "unmove", b.name, f"{area.sector.name} · {area.name}")
     return _out(b)
 
 

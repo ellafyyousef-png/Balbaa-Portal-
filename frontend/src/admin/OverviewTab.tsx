@@ -3,7 +3,7 @@ import { englishCopy } from "../translit";
 import { AdminOverview, LogRow, getAdminOverview, getChangeLog } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
-import { clock, fmtN, iso, periodName, range, when } from "./format";
+import { clock, day, dayMonthYear, fmtN, iso, periodName, range, when } from "./format";
 import "./users.css";
 
 // Copy from the owner's design (AdminPanel.dc.html, tOverview). The design read files from a Drive folder;
@@ -29,7 +29,7 @@ const TX = {
       upload: (f: string, k: string) => `Imported ${f} (${k})`, undo: (f: string) => `Undid ${f}`, add: (n: string) => `Added the account ${n}`, edit: (n: string) => `Edited ${n}`,
       pw: (n: string) => `Set a new password for ${n}`, mypw: (n: string) => `${n} changed their own password`, rules: () => "Changed the line rules", deadline: (h: string) => `Set the daily upload deadline to ${h}`, del: (n: string) => `Deleted the account ${n}`, on: (n: string) => `Allowed ${n} to sign in`,
       off: (n: string) => `Stopped ${n} from signing in`, addB: (n: string) => `Added the branch ${n}`, editB: (n: string) => `Edited the branch ${n}`,
-      move: (b: string, t: string) => `Moved ${b} to ${t} (all history)`,
+      move: (b: string, t: string) => moveLine("en", b, t), unmove: (b: string, t: string) => `Undid the move of ${b}, back in ${t}`,
     } as Record<string, (a: string, b: string) => string>,
   },
   ar: {
@@ -52,11 +52,18 @@ const TX = {
       upload: (f: string, k: string) => `استيراد ${f} (${k})`, undo: (f: string) => `تراجع عن ${f}`, add: (n: string) => `إضافة حساب ${n}`, edit: (n: string) => `تعديل ${n}`,
       pw: (n: string) => `تعيين كلمة مرور جديدة لـ ${n}`, mypw: (n: string) => `${n} غيّر كلمة المرور الخاصة به`, rules: () => "تعديل قواعد البنود", deadline: (h: string) => `ضبط موعد الرفع اليومي على ${h}`, del: (n: string) => `حذف حساب ${n}`, on: (n: string) => `السماح لـ ${n} بالدخول`,
       off: (n: string) => `إيقاف دخول ${n}`, addB: (n: string) => `إضافة فرع ${n}`, editB: (n: string) => `تعديل فرع ${n}`,
-      move: (b: string, t: string) => `نقل ${b} إلى ${t} (كل السجل)`,
+      move: (b: string, t: string) => moveLine("ar", b, t), unmove: (b: string, t: string) => `تراجع عن نقل ${b}، وعاد إلى ${t}`,
     } as Record<string, (a: string, b: string) => string>,
   },
 };
-const LOG_C: Record<string, string> = { upload: "#2F7D43", add: "#2F7D43", addB: "#2F7D43", on: "#2F7D43", del: "#B42318", off: "#8A5300", undo: "#8A5300", move: "#5B3FA6" };
+const LOG_C: Record<string, string> = { upload: "#2F7D43", add: "#2F7D43", addB: "#2F7D43", on: "#2F7D43", del: "#B42318", off: "#8A5300", undo: "#8A5300", move: "#5B3FA6", unmove: "#8A5300" };
+// A move's detail is "sector · area", plus " · YYYY-MM-DD" when only the days from that date moved.
+function moveLine(lang: "ar" | "en", b: string, detail: string): string {
+  const m = detail.match(/^(.*) · (\d{4}-\d{2}-\d{2})$/);
+  const to = m ? m[1] : detail;
+  const h = m ? (lang === "ar" ? "من " : "from ") + dayMonthYear(lang, day(m[2])) : lang === "ar" ? "كل السجل" : "all history";
+  return lang === "ar" ? `نقل ${b} إلى ${to} (${h})` : `Moved ${b} to ${to} (${h})`;
+}
 const SHIELD = "M12 2l8 4v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z";
 
 export default function OverviewTab({ lang, data, late, refreshedAt, goTo }:

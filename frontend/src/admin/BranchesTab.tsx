@@ -1,13 +1,14 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { englishCopy } from "../translit";
-import { ApiError, StructureResult, addBranch, editBranch, getStructure, moveBranch } from "../api";
+import { ApiError, StructureResult, addBranch, editBranch, getStructure, moveBranch, undoMove } from "../api";
+import { day, dayMonthYear } from "./format";
 import { Lang } from "../i18n";
 import { branchesText } from "./branchesText";
 import { Dialog, Foot } from "./UsersTab";
 import "./users.css";
 
 type BranchModal = { kind: "branch"; id: number | null; code: string; name: string; sector: string; area: string; tried: boolean; taken?: boolean };
-type Modal = BranchModal | { kind: "move"; id: number; to: string } | null;
+type Modal = BranchModal | { kind: "move"; id: number; to: string; mode: "all" | "from"; date: string; tried: boolean } | null;
 
 const latin = (v: string) => v.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 
@@ -102,7 +103,7 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
     );
   }
 
-  // ---------- move dialog (all history moves with the branch)
+  // ---------- move dialog: all history, or only the days from a date
   let moveForm = null;
   if (modal?.kind === "move") {
     const m = modal;
@@ -110,10 +111,14 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
     const from = areaLabel(b.area.id);
     const opts = data.sectors.flatMap((s) => s.areas.filter((a) => a.id !== b.area.id).map((a) => ({ v: String(a.id), label: s.name + " · " + t.areaOf(a.name) })));
     const to = opts.find((o) => o.v === m.to)?.label ?? "";
+    const fromMode = m.mode === "from";
+    const dateTxt = m.date ? dayMonthYear(lang, day(m.date)) : "…";
+    const dateBad = fromMode && (!m.date || (!!b.move?.start && m.date <= b.move.start));
     const save = (e: FormEvent) => {
       e.preventDefault();
+      if (dateBad) { setModal({ ...m, tried: true }); return; }
       void run(async () => {
-        await moveBranch(b.id, Number(m.to));
+        await moveBranch(b.id, Number(m.to), fromMode ? m.date : null);
         const s = data.sectors.find((x) => x.areas.some((a) => String(a.id) === m.to))!;
         setOpen((o) => ({ ...o, [s.id]: true }));
         toast(t.moved(b.name, to)); setModal(null); load();
@@ -121,10 +126,29 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
     };
     moveForm = (
       <Dialog title={t.moveT(b.name)} width={560} onClose={() => setModal(null)} onSubmit={save} closeL={t.close}>
-        <div className="br-from"><span>{t.moveFrom}</span><b>{from}</b></div>
+        <div className="br-from"><span>{t.moveFrom}</span><b>{from}</b>
+          {b.move && <button type="button" className="b-small" style={{ marginInlineStart: "auto" }} disabled={busy} onClick={() => void run(async () => {
+            await undoMove(b.id); toast(t.unmoved(b.name)); setModal(null); load();
+          })}>{t.undoMove}</button>}</div>
         <label className="us-f">{t.moveTo}<select value={m.to} onChange={(e) => setModal({ ...m, to: e.target.value })}>
           {opts.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}</select></label>
-        <div role="status" className="br-prev">{t.movePrevAll(b.name, from, to)}</div>
+        <fieldset className="br-modes">
+          <legend>{t.moveHist}</legend>
+          {([["all", t.moveAll, t.moveAllD], ["from", t.moveFromL, t.moveFromD]] as const).map(([v, label, d]) => (
+            <label key={v} className={"br-mode" + (m.mode === v ? " on" : "")}>
+              <input type="radio" name="movemode" checked={m.mode === v} onChange={() => setModal({ ...m, mode: v })} />
+              <span><b>{label}</b><span>{d}</span></span>
+            </label>
+          ))}
+        </fieldset>
+        {fromMode && (
+          <label className="us-f">{t.moveDate}
+            <input type="date" className={m.tried && dateBad ? "bad" : undefined} value={m.date} min={b.move?.start ?? undefined}
+              onChange={(e) => setModal({ ...m, date: e.target.value })} />
+            {m.tried && dateBad && <span className="us-err">{t.eDate}</span>}
+          </label>
+        )}
+        <div role="status" className="br-prev">{fromMode ? t.movePrevFrom(b.name, dateTxt, from, to) : t.movePrevAll(b.name, from, to)}</div>
         <Foot cancel={t.cancel} onCancel={() => setModal(null)} busy={busy || !m.to}>{t.moveBtn}</Foot>
       </Dialog>
     );
@@ -175,10 +199,11 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
                             <span className="br-b-t"><span>{b.name}</span><span>{iso(b.code ?? "—")} · {b.target !== null ? iso(fmt(b.target)) + " " + t.egp : "—"}</span></span>
                             {b.target === null && <span className="br-flag p-bad">{t.flagNoT}</span>}
                             {!b.has_sales && <span className="br-flag p-warn">{t.flagNoS}</span>}
+                            {b.move && <span className="br-flag p-warn">{b.move.start ? t.movedFrom(dayMonthYear(lang, day(b.move.start))) : t.movedAll}</span>}
                             <button type="button" className="b-small" onClick={() => setModal({ kind: "branch", id: b.id, code: b.code ?? "", name: storedName(b.id), sector: String(s.id), area: String(a.id), tried: false })}>{t.editW}</button>
                             <button type="button" className="b-small" onClick={() => {
                               const first = data.sectors.flatMap((x) => x.areas).find((x) => x.id !== a.id);
-                              setModal({ kind: "move", id: b.id, to: first ? String(first.id) : "" });
+                              setModal({ kind: "move", id: b.id, to: first ? String(first.id) : "", mode: "all", date: "", tried: false });
                             }}>{t.moveW}</button>
                           </div>
                         ))}
