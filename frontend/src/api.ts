@@ -145,7 +145,7 @@ export type OverviewBranch = {
 };
 export type Overview = {
   through: string | null;
-  period?: { kind: "month" | "quarter"; key: string; start: string; end: string; days: number; elapsed: number };
+  period?: { kind: "month" | "quarter" | "day"; key: string; start: string; end: string; days: number; elapsed: number };
   month?: { days: number; elapsed: number };
   branches: OverviewBranch[];
   daily?: ({ date: string } & Record<LineKey, number>)[];
@@ -156,8 +156,8 @@ export type OverviewSeller = {
   lines: Record<LineKey, { sales: number; month_sales: number; last_same_days: number }>;
 };
 
-export function salesOverview(period: "month" | "quarter") {
-  return request<Overview>(`/sales/overview?period=${period}`);
+export function salesOverview(period: "month" | "quarter" | "day", through?: string) {
+  return request<Overview>(`/sales/overview?period=${period}` + (through ? `&through=${through}` : ""));
 }
 
 // ---------- Admin › Users tab (docs/api.md: /admin/accounts)
@@ -276,8 +276,19 @@ export async function downloadTemplate(kind: string, fileName: string) {
 // ---------- Reports (docs/api.md: POST /reports/xlsx): the screen builds the table, the server writes the file.
 export type ReportTable = {
   file_name: string; title: string; subtitle: string; rtl: boolean; groups: { label: string; span: number }[];
-  columns: string[]; kinds: ("text" | "num" | "pct")[]; rows: (string | number | null)[][]; total_last: boolean;
+  columns: string[]; kinds: ("text" | "num" | "pct")[]; rows: (string | number | null)[][]; total_last: boolean; custom?: boolean;
 };
+export type ReportFileRow = { id: number; name: string; title: string; custom: boolean; size: number; created_at: string };
+export const reportFiles = () => request<{ week: number; files: ReportFileRow[] }>("/reports/files");
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export async function downloadReportFile(f: ReportFileRow) {
+  saveBlob(await fetchFile(`/reports/files/${f.id}`), f.name);
+}
 export async function downloadReport(table: ReportTable) {
   const token = getToken();
   let res: Response;
@@ -288,10 +299,7 @@ export async function downloadReport(table: ReportTable) {
     throw new ApiError(0);
   }
   if (!res.ok) throw new ApiError(res.status);
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = url; a.download = table.file_name + ".xlsx"; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(await res.blob(), table.file_name + ".xlsx");
 }
 
 export async function sampleSalesFile(): Promise<File> {
@@ -309,7 +317,7 @@ export type BeautyBranch = {
 export type BeautyAdvisor = { code: string; name: string; branch_id: number; row: string; lines: Record<BeautyLine, number>; inv: number; items: number; ksales: number };
 export type BeautyOverview = {
   through: string | null;
-  period?: { kind: "month" | "quarter"; key: string; start: string; end: string; days: number; elapsed: number };
+  period?: { kind: "month" | "quarter" | "day"; key: string; start: string; end: string; days: number; elapsed: number };
   month?: { days: number; elapsed: number };
   branches: BeautyBranch[];
   daily?: ({ date: string } & Record<string, number>)[];
