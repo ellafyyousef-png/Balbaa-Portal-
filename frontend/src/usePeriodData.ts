@@ -1,29 +1,60 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getToken } from "./api";
 
 export type Period = "month" | "quarter";
 
-/** Loads a dashboard for the chosen period and keeps both periods: once one is shown, the other is fetched in the
- * background, so switching month ↔ quarter is instant. A period not fetched yet shows the loading page (data null). */
+// Dashboard answers shared by every screen in this tab (sales dashboard, Reports, beauty), kept until the data
+// changes: a refresh or an upload calls dropShared(), and signing out clears them.
+const shared = new Map<string, Promise<unknown>>();
+const ready = new Map<string, unknown>();
+
+/** The cached answer for key+period, or one fetch shared by everyone who asks while it runs. */
+// Keyed by the signed-in token too, so another account or "view as" never sees these numbers.
+const slot = (key: string, period: Period) => (getToken() ?? "") + "|" + key + ":" + period;
+export function sharedFetch<T>(key: string, period: Period, fetcher: (p: Period) => Promise<T>): Promise<T> {
+  const k = slot(key, period);
+  let p = shared.get(k) as Promise<T> | undefined;
+  if (!p) {
+    p = fetcher(period).then((d) => { if (shared.get(k) === p) ready.set(k, d); return d; });
+    p.catch(() => { if (shared.get(k) === p) shared.delete(k); });
+    shared.set(k, p);
+  }
+  return p;
+}
+export const sharedReady = <T,>(key: string, period: Period) => (ready.get(slot(key, period)) as T | undefined) ?? null;
+/** Fetch both periods in the background (after sign-in, after a refresh). */
+export function prefetchPeriods<T>(key: string, fetcher: (p: Period) => Promise<T>) {
+  sharedFetch(key, "month", fetcher).catch(() => undefined);
+  sharedFetch(key, "quarter", fetcher).catch(() => undefined);
+}
+/** The data changed: the next ask fetches again; what's on screen stays until then. */
+export function dropShared(key?: string) {
+  for (const k of [...shared.keys()]) if (!key || k.includes("|" + key + ":")) shared.delete(k);
+}
+export function clearShared() { shared.clear(); ready.clear(); }
+
+/** Loads a dashboard for the chosen period. Both periods come from the shared cache and are fetched once, so
+ * switching month ↔ quarter, or coming back to the screen, needs no new request. Not fetched yet → data null. */
 export function usePeriodData<T>(period: Period, fetcher: (p: Period) => Promise<T>, key: string) {
-  const cache = useRef<Partial<Record<Period, T>>>({});
   const current = useRef(period);
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(() => sharedReady<T>(key, period));
   const [failed, setFailed] = useState(false);
 
-  const load = useCallback(() => {
+  const fetchNow = useCallback((force: boolean) => {
     current.current = period;
     setFailed(false);
-    setData(cache.current[period] ?? null);
-    fetcher(period)
+    if (force) dropShared(key);
+    const have = sharedReady<T>(key, period);
+    if (have) setData(have); else setData(null);
+    sharedFetch(key, period, fetcher)
       .then((d) => {
-        cache.current[period] = d;
         if (current.current === period) setData(d);
-        const other: Period = period === "month" ? "quarter" : "month";
-        if (!cache.current[other]) fetcher(other).then((x) => { cache.current[other] = x; }).catch(() => undefined);
+        prefetchPeriods(key, fetcher);
       })
-      .catch(() => { if (current.current === period && !cache.current[period]) setFailed(true); });
-  }, [period, fetcher]);
-  useEffect(load, [load]);
+      .catch(() => { if (current.current === period && !sharedReady(key, period)) setFailed(true); });
+  }, [period, fetcher, key]);
+  useEffect(() => fetchNow(false), [fetchNow]);
+  const load = useCallback(() => fetchNow(true), [fetchNow]);
   const percent = useLoadPercent(!data && !failed, key + "_" + period);
   return { data, failed, load, percent };
 }

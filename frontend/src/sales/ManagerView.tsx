@@ -1,6 +1,6 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { englishCopy } from "../translit";
 import { Period, usePeriodData } from "../usePeriodData";
 import { Decision, LineKey, Me, Overview, Rec, myDecisions, recommend, recordDecision, salesOverview, undoDecision } from "../api";
@@ -40,7 +40,9 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   const t = salesText(lang);
   const ar = lang === "ar";
   const [period, setPeriod] = useState<Period>("month");
-  const [line, setLine] = useState<LineKey>("total");
+  const [lineSel, setLine] = useState<LineKey>("total");
+  // The button changes at once; the branch list and charts follow right after without holding up the click.
+  const line = useDeferredValue(lineSel);
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number>();
@@ -526,7 +528,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {allM.map((x) => {
-              const on = x.ln === line, u = t.units[UNIT[x.ln]];
+              const on = x.ln === lineSel, u = t.units[UNIT[x.ln]];
               return (
                 <button key={x.ln} type="button" className={"sv-line" + (on ? " on" : "")} aria-pressed={on} onClick={() => { setLine(x.ln); setHover(-1); }}>
                   <span className="sv-between">

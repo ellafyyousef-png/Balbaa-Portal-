@@ -5,6 +5,7 @@ import { translit } from "./translit";
 import ManagerView from "./sales/ManagerView";
 import BeautyView from "./beauty/BeautyView";
 import { LoadingPage, StatusPage, ViewingBanner } from "./system/System";
+import { clearShared } from "./usePeriodData";
 import { sysText } from "./system/text";
 import { Lang, T, Texts } from "./i18n";
 
@@ -46,6 +47,7 @@ export default function App() {
   const signOut = () => {
     if (viewing !== null) return stopViewing();
     clearToken();
+    clearShared();
     setUser(null);
   };
 
