@@ -4,16 +4,21 @@ disagrees with what the screen shows."""
 import io
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+import datetime as dt
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from pydantic import BaseModel, Field
 from urllib.parse import quote
 
+from app.db import get_db
 from app.deps import get_current_user
-from app.models import User
+from app.models import ReportFile, User
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -35,10 +40,14 @@ class Table(BaseModel):
     kinds: list[Literal["text", "num", "pct"]]  # per column: pct values are percents (87.5 = 87.5%)
     rows: list[list[str | float | None]] = Field(max_length=5000)
     total_last: bool = False  # the last row is a totals row (bold)
+    custom: bool = False  # made with "Build a report" (shown as "Custom report" in recent files)
+
+
+KEEP = 100  # files kept per user; older ones are dropped
 
 
 @router.post("/xlsx")
-def to_xlsx(t: Table, _: User = Depends(get_current_user)) -> Response:
+def to_xlsx(t: Table, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Response:
     wb = Workbook()
     ws = wb.active
     ws.title = t.title[:31] or "Report"
@@ -77,5 +86,34 @@ def to_xlsx(t: Table, _: User = Depends(get_current_user)) -> Response:
     buf = io.BytesIO()
     wb.save(buf)
     name = t.file_name if t.file_name.endswith(".xlsx") else t.file_name + ".xlsx"
-    return Response(buf.getvalue(), media_type=XLSX,
+    data = buf.getvalue()
+    db.add(ReportFile(user_id=user.id, name=name, title=t.title, custom=t.custom, size=len(data), content=data))
+    db.flush()
+    old = select(ReportFile.id).where(ReportFile.user_id == user.id).order_by(ReportFile.id.desc()).offset(KEEP)
+    db.execute(delete(ReportFile).where(ReportFile.id.in_(old.scalar_subquery())))
+    db.commit()
+    return _file(name, data)
+
+
+def _file(name: str, data: bytes) -> Response:
+    return Response(data, media_type=XLSX,
                     headers={"Content-Disposition": "attachment; filename=\"report.xlsx\"; filename*=UTF-8''" + quote(name)})
+
+
+@router.get("/files")
+def files(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    """The user's recent report files, newest first, and when each file of the last 7 days was made (the screen groups them by local day)."""
+    q = select(ReportFile.id, ReportFile.name, ReportFile.title, ReportFile.custom, ReportFile.size, ReportFile.created_at) \
+        .where(ReportFile.user_id == user.id).order_by(ReportFile.id.desc()).limit(50)
+    week = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)
+    made = list(db.scalars(select(ReportFile.created_at).where(ReportFile.user_id == user.id, ReportFile.created_at >= week)))
+    return {"week": len(made), "week_at": made, "files": [{"id": r.id, "name": r.name, "title": r.title, "custom": r.custom, "size": r.size,
+                                        "created_at": r.created_at} for r in db.execute(q)]}
+
+
+@router.get("/files/{file_id}")
+def get_file(file_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Response:
+    f = db.get(ReportFile, file_id)
+    if f is None or f.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such file")
+    return _file(f.name, f.content)

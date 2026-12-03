@@ -44,7 +44,10 @@ def _amount(line: str):
 
 
 def _period(kind: str, through: dt.date) -> tuple[dt.date, dt.date, str, list[str]]:
-    """(start, end, target period key, month keys inside it)."""
+    """(start, end, target period key, month keys inside it). A day uses its month's target."""
+    if kind == "day":
+        key = f"{through:%Y-%m}"
+        return through, through, key, [key]
     if kind == "month":
         start = through.replace(day=1)
         end = through.replace(day=calendar.monthrange(through.year, through.month)[1])
@@ -156,18 +159,23 @@ def _num(v: Decimal | float | int) -> float:
 
 @router.get("/overview")
 def overview(
-    period: str = Query("month", pattern="^(month|quarter)$"),
+    period: str = Query("month", pattern="^(month|quarter|day)$"),
+    through: dt.date | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
-    """Everything the manager screen needs for one period. Sales up to the newest loaded day in the user's scope."""
+    """Everything the manager screen needs for one period. Sales up to the newest loaded day in the user's scope,
+    or up to `through` when it is earlier (the reports builder asks for last month this way)."""
     line_rules.refresh(db)
     sc = scope(db, user)
     if not sc.segments:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No branches in your scope")
+    asked = through
     through = db.scalar(select(func.max(SalesLine.sale_date)).where(SalesLine.branch_id.in_(sc.branch_ids)))
     if through is None:
         return {"through": None, "branches": [s.meta() for s in sc.segments if s.end is None]}
+    if asked is not None and asked < through:
+        through = asked
 
     start, end, key, months = _period(period, through)
     lm_start, lm_end = _same_days_last_month(through)
@@ -197,8 +205,10 @@ def overview(
 
     return {
         "through": through,
+        # A day's target is its month's target spread over the month: target × elapsed ÷ days.
         "period": {"kind": period, "key": key, "start": start, "end": end,
-                   "days": (end - start).days + 1, "elapsed": (through - start).days + 1},
+                   "days": calendar.monthrange(through.year, through.month)[1] if period == "day" else (end - start).days + 1,
+                   "elapsed": 1 if period == "day" else (through - start).days + 1},
         "month": {"days": calendar.monthrange(through.year, through.month)[1], "elapsed": through.day},
         "branches": out_branches,
         "daily": daily,

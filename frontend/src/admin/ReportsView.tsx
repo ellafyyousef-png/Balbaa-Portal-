@@ -1,13 +1,57 @@
 import { useEffect, useMemo, useState } from "react";
-import { LineKey, Overview, OverviewBranch, ReportTable, downloadReport, salesOverview } from "../api";
+import { LineKey, Overview, OverviewBranch, ReportFileRow, ReportTable, downloadReport, downloadReportFile, reportFiles, salesOverview } from "../api";
 import { Lang } from "../i18n";
 import { LoadingBody } from "../system/System";
 import { salesText } from "../sales/text";
 import { englishCopy } from "../translit";
 import { useLoadPercent } from "../usePeriodData";
-import { periodName, range } from "./format";
+import { iso, periodName, range, when } from "./format";
 import { reportsText } from "./reportsText";
 import "./users.css";
+
+// Stored file names keep the language they were made in; show them in the current one.
+// Last 7 days as 7 arcs (oldest at the top, today last); a day with files is filled, the count sits in the middle.
+function WeekRing({ lang, at, unit, label }: { lang: Lang; at: string[]; unit: (n: number) => string; label: (n: number, d: number) => string }) {
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const today = start(new Date());
+  const days = [0, 0, 0, 0, 0, 0, 0];
+  for (const a of at) {
+    const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(a) ? a : a + "Z");
+    const back = Math.round((today - start(d)) / 86400000);
+    if (back >= 0 && back < 7) days[6 - back]++;
+  }
+  const dir = lang === "ar" ? -1 : 1, R = 78, gap = 9;
+  const pt = (deg: number) => { const r = (deg - 90) * Math.PI / 180; return `${100 + R * Math.cos(r)} ${100 + R * Math.sin(r)}`; };
+  const arc = (i: number) => {
+    const a = dir * (i * 360 / 7 + gap / 2), b = dir * ((i + 1) * 360 / 7 - gap / 2);
+    return `M ${pt(a)} A ${R} ${R} 0 0 ${dir > 0 ? 1 : 0} ${pt(b)}`;
+  };
+  const n = at.length;
+  return (
+    <div className="rp-ring" role="img" aria-label={label(n, days.filter(Boolean).length)}>
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        {days.map((c, i) => <path key={i} d={arc(i)} className={c ? (i === 6 ? "on now" : "on") : ""} />)}
+      </svg>
+      <div><b>{iso(lang, String(n))}</b><span>{unit(n)}</span></div>
+    </div>
+  );
+}
+
+function nameIn(lang: Lang, name: string): string {
+  const from = reportsText(lang === "ar" ? "en" : "ar"), to = reportsText(lang);
+  const sp = (x: string) => x.replace(/[\u2066-\u2069]/g, "").replace(/_/g, " ");
+  const pairs: [string, string][] = [[sp(from.customFile), sp(to.customFile)]];
+  for (const k of Object.keys(to.reports) as (keyof typeof to.reports)[]) pairs.push([sp(from.reports[k].file), sp(to.reports[k].file)]);
+  const y = new Date().getFullYear();
+  const other: Lang = lang === "ar" ? "en" : "ar";
+  for (const yy of [y - 1, y, y + 1]) {
+    for (let q = 1; q <= 4; q++) pairs.push([sp(periodName(other, `${yy}-Q${q}`)), sp(periodName(lang, `${yy}-Q${q}`))]);
+    for (let m = 1; m <= 12; m++) { const k = `${yy}-${String(m).padStart(2, "0")}`; pairs.push([sp(periodName(other, k)), sp(periodName(lang, k))]); }
+  }
+  let out = sp(name);
+  for (const [a, b] of pairs) out = out.split(a).join(b);
+  return out;
+}
 
 // Ready-made reports from the Reports board. Each one is built here from /sales/overview (the same numbers as
 // the dashboards, in the viewer's language and scope) and the server only writes the Excel file.
@@ -26,6 +70,13 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   const [cat, setCat] = useState(0);
   const [pv, setPv] = useState<Key | null>(null);
   const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState<{ week: number; week_at: string[]; files: ReportFileRow[] } | null>(null);
+  const [aq, setAq] = useState("");
+  const [bPeriod, setBPeriod] = useState("1");
+  const [bLines, setBLines] = useState([true, true, false, false]);
+  const [building, setBuilding] = useState(false);
+  const loadFiles = () => { reportFiles().then(setFiles).catch(() => setFiles((f) => f ?? { week: 0, week_at: [], files: [] })); };
+  useEffect(loadFiles, []);
 
   const load = () => {
     setFailed(false);
@@ -56,35 +107,68 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   const fileName = (k: Key) => t.reports[k].file + "_" + plain(periodName(lang, src(k).period!.key)).replace(/\s+/g, "_");
   const covers = (k: Key) => plain(range(lang, src(k).period!.start, src(k).through, true));
 
-  // ---------- the Excel table
-  const table = (k: Key): ReportTable => {
-    const o = src(k), x = t.x, list = rows(o);
-    const per = k === "compare" ? [x.now, x.last, x.change] : [x.sales, x.target, x.toDate, x.pace, x.ach];
+  // ---------- the Excel table. mode: achievement (month / quarter), compare (same days last month), day (one day)
+  type Mode = "ach" | "cmp" | "day";
+  const makeTable = (o: Overview, mode: Mode, lines: LineKey[], title: string, file: string, custom = false): ReportTable => {
+    const x = t.x, list = rows(o);
+    const per = mode === "cmp" ? [x.now, x.last, x.change] : mode === "day" ? [x.sales, t.dayTarget, x.ach] : [x.sales, x.target, x.toDate, x.pace, x.ach];
+    const pcts = mode === "cmp" ? [2] : mode === "day" ? [2] : [3, 4];
     const cell = (l: { sales: number; target: number | null; month_sales: number; last_same_days: number }): (number | null)[] => {
-      if (k === "compare") return [l.month_sales, l.last_same_days, l.last_same_days ? ((l.month_sales - l.last_same_days) / l.last_same_days) * 100 : null];
+      if (mode === "cmp") return [l.month_sales, l.last_same_days, l.last_same_days ? ((l.month_sales - l.last_same_days) / l.last_same_days) * 100 : null];
       const d = toDate(o, l.target);
+      if (mode === "day") return [l.sales, d, pctOf(l.sales, d)];
       return [l.sales, l.target, d, pctOf(l.sales, d), pctOf(l.sales, l.target)];
     };
-    const body = list.map((b) => [b.name, b.area, b.sector, ...LINES.flatMap((ln) => cell(b.lines[ln]))]);
+    const body = list.map((b) => [b.name, b.area, b.sector, ...lines.flatMap((ln) => cell(b.lines[ln]))]);
     const sum = (ln: LineKey) => {
       const ts = list.map((b) => b.lines[ln].target).filter((v): v is number => v !== null);
       return { sales: list.reduce((a, b) => a + b.lines[ln].sales, 0), target: ts.length ? ts.reduce((a, v) => a + v, 0) : null,
                month_sales: list.reduce((a, b) => a + b.lines[ln].month_sales, 0), last_same_days: list.reduce((a, b) => a + b.lines[ln].last_same_days, 0) };
     };
     return {
-      file_name: fileName(k), title: t.reports[k].name, subtitle: covers(k) + " · " + t.allBranches, rtl: ar,
-      groups: [{ label: "", span: 3 }, ...LINES.map((ln) => ({ label: lineName[ln], span: per.length }))],
-      columns: [x.branch, x.area, x.sector, ...LINES.flatMap(() => per)],
-      kinds: ["text", "text", "text", ...LINES.flatMap(() => per.map((_, i) => (k === "compare" ? (i === 2 ? "pct" : "num") : i >= 3 ? "pct" : "num") as "num" | "pct"))],
-      rows: [...body, [x.total, "", "", ...LINES.flatMap((ln) => cell(sum(ln)))]], total_last: true,
+      file_name: file, title, subtitle: plain(range(lang, o.period!.start, o.through, true)) + " · " + t.allBranches, rtl: ar, custom,
+      groups: [{ label: "", span: 3 }, ...lines.map((ln) => ({ label: lineName[ln], span: per.length }))],
+      columns: [x.branch, x.area, x.sector, ...lines.flatMap(() => per)],
+      kinds: ["text", "text", "text", ...lines.flatMap(() => per.map((_, i) => (pcts.includes(i) ? "pct" : "num") as "num" | "pct"))],
+      rows: [...body, [x.total, "", "", ...lines.flatMap((ln) => cell(sum(ln)))]], total_last: true,
     };
   };
+  const table = (k: Key) => makeTable(src(k), k === "compare" ? "cmp" : "ach", LINES, t.reports[k].name, fileName(k));
+  const shownName = (f: string) => "\u2068" + f.replace(/_/g, " ") + "\u2069";
   const download = (k: Key) => {
     if (busy) return;
     setBusy(true);
-    toast(t.downloading("\u2068" + fileName(k).replace(/_/g, " ") + "\u2069"));
-    downloadReport(table(k)).catch(() => toast(t.failed)).finally(() => setBusy(false));
+    toast(t.downloading(shownName(fileName(k))));
+    downloadReport(table(k)).then(loadFiles).catch(() => toast(t.failed)).finally(() => setBusy(false));
   };
+
+  // ---------- builder: yesterday (the newest day), this month, last month, this quarter
+  const periodOpts = t.periods(qName);
+  const noLines = !bLines.some(Boolean);
+  const build = () => {
+    if (noLines || building) return;
+    setBuilding(true);
+    const i = Number(bPeriod);
+    const first = month.period!.start;
+    const lastMonthEnd = new Date(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1, 0);
+    const lmIso = `${lastMonthEnd.getFullYear()}-${String(lastMonthEnd.getMonth() + 1).padStart(2, "0")}-${String(lastMonthEnd.getDate()).padStart(2, "0")}`;
+    const get: Promise<Overview> = i === 0 ? salesOverview("day") : i === 1 ? Promise.resolve(raw!.month) : i === 2 ? salesOverview("month", lmIso) : Promise.resolve(raw!.quarter);
+    get.then((o0) => {
+      const o = ar ? o0 : englishCopy(o0);
+      if (!o.period) throw new Error("no data");
+      const label = i === 0 ? plain(range(lang, o.period.start, o.period.start, true)) : plain(periodName(lang, o.period.key));
+      const file = t.customFile + "_" + label.replace(/\s+/g, "_");
+      const lines = LINES.filter((_, j) => bLines[j]);
+      return downloadReport(makeTable(o, i === 0 ? "day" : "ach", lines, t.custom + " · " + periodOpts[i], file, true)).then(() => {
+        toast(t.created(shownName(file))); loadFiles();
+      });
+    }).catch(() => toast(t.failed)).finally(() => setBuilding(false));
+  };
+
+  // ---------- recent files
+  const q = aq.trim().toLowerCase();
+  const arch = (files?.files ?? []).filter((f) => !q || f.name.toLowerCase().includes(q) || f.title.toLowerCase().includes(q));
+  const kb = (n: number) => t.kb(iso(lang, String(Math.max(1, Math.round(n / 1024)))));
 
   // ---------- preview drawer: the total line, as in the design's sample
   let drawer = null;
@@ -131,6 +215,34 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   const shown = KEYS.filter((r) => cat === 0 || r.cat === cat);
   return (
     <>
+      <div className="rp-row">
+        <section className="card rp-build">
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}><span className="eyebrow">{t.buildL}</span><span className="rp-bt">{t.buildT}</span></div>
+          <label className="us-f">{t.periodL}
+            <select value={bPeriod} onChange={(e) => setBPeriod(e.target.value)}>
+              {periodOpts.map((label, i) => <option key={i} value={String(i)}>{label}</option>)}
+            </select>
+          </label>
+          <fieldset className="rp-lines">
+            <legend>{t.linesL}</legend>
+            <div>{LINES.map((ln, i) => (
+              <label key={ln}><input type="checkbox" checked={bLines[i]} onChange={() => setBLines((b) => b.map((v, j) => (j === i ? !v : v)))} />{lineName[ln]}</label>
+            ))}</div>
+          </fieldset>
+          <div className="rp-bf">
+            <button type="button" className={"rp-create" + (noLines ? " off" : "")} disabled={noLines || building} onClick={build}>
+              {building && <span className="spin" aria-hidden="true" />}{building ? t.creating : t.create}
+            </button>
+          </div>
+          {noLines && <span className="us-err">{t.pickLine}</span>}
+        </section>
+        <section className="rp-tile">
+          <span>{t.filesTileL}</span>
+          <WeekRing lang={lang} at={files?.week_at ?? []} unit={t.filesUnit} label={t.ringL} />
+          <span>{t.filesTileSub}</span>
+        </section>
+      </div>
+      <div className="rp-row">
       <section className="card rp-lib">
         <div className="rp-lh">
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}><span className="eyebrow">{t.libL}</span><span className="card-t">{t.libT}</span></div>
@@ -154,6 +266,26 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
           })}
         </div>
       </section>
+      <section className="card rp-arc">
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}><span className="eyebrow">{t.arcL}</span><span className="card-t">{t.arcT}</span></div>
+        <label className="rp-search">{t.searchL}<input value={aq} onChange={(e) => setAq(e.target.value)} placeholder={t.searchPh} /></label>
+        <div>
+          {arch.map((f) => {
+            const name = nameIn(lang, f.name.replace(/\.xlsx$/, ""));
+            return (
+              <div key={f.id} className="rp-file">
+                <span aria-hidden="true" className="rp-ext">XLSX</span>
+                <span className="rp-fn"><b>{name}</b><span>{when(lang, f.created_at, t)} · {f.custom ? t.custom : kb(f.size)}</span></span>
+                <button type="button" aria-label={t.dlL(name)} onClick={() => { downloadReportFile(f).catch(() => toast(t.failed)); }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
+                </button>
+              </div>
+            );
+          })}
+          {arch.length === 0 && <p className="rp-none">{files?.files.length ? t.noFiles : t.noFilesYet}</p>}
+        </div>
+      </section>
+      </div>
       {drawer}
     </>
   );
