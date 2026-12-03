@@ -1,7 +1,7 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LineKey, Me, Overview, salesOverview } from "../api";
+import { Decision, LineKey, Me, Overview, Rec, myDecisions, recommend, recordDecision, salesOverview, undoDecision } from "../api";
 import { Lang, T } from "../i18n";
 import { day, headerDate, iso, throughDate } from "../admin/format";
 import { salesText } from "./text";
@@ -19,6 +19,10 @@ const SPARK = "M12 3l1.9 5.6L19.5 10.5 13.9 12.4 12 18l-1.9-5.6L4.5 10.5l5.6-1.9
 const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
 const UNIT: Record<LineKey, "egp" | "pcs"> = { total: "egp", pushing: "egp", must: "pcs", cosmetics: "egp" };
 type Period = "month" | "quarter";
+type Sort = "pace" | "sales" | "left";
+type SSort = "sales" | "growth" | "avt" | "noi";
+const GLOBAL = ["admin", "top_management", "owner"];
+const USE_ENGINE = false; // switch back on to show the engine's recommendations in "today's priorities"
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
 const band = (p: number) => (p >= 100 ? { c: "#2F7D43", bg: "#E6F4EA", k: 0 } : p >= 90 ? { c: "#8A5300", bg: "#FFF1D6", k: 1 } : { c: "#B42318", bg: "#FDECEA", k: 2 });
@@ -37,6 +41,40 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number>();
+  const [chip, setChip] = useState(-1); // -1 = whole scope; else index into the sector/area chips
+  const [drawer, setDrawer] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>("pace");
+  const [below, setBelow] = useState(false);
+  const [sSort, setSSort] = useState<SSort>("sales");
+  const [sQ, setSQ] = useState("");
+  const [sAllOn, setSAllOn] = useState(false);
+  // priorities: ticks and added tasks are kept in this browser for the user and the day (no server storage yet)
+  const prioKey = `balbaa_prio_${user.id}_${new Date().toISOString().slice(0, 10)}`;
+  const [prio, setPrio] = useState<{ done: Record<string, boolean>; mine: string[] }>(() => {
+    try { return JSON.parse(localStorage.getItem(prioKey) ?? "") ?? { done: {}, mine: [] }; } catch { return { done: {}, mine: [] }; }
+  });
+  const savePrio = (v: typeof prio) => { setPrio(v); try { localStorage.setItem(prioKey, JSON.stringify(v)); } catch { /* storage off */ } };
+  const [adding, setAdding] = useState(false);
+  // decision engine: recommended actions (null = not available, fall back to the design's rules) and today's decisions
+  const [recs, setRecs] = useState<{ items: Rec[]; learned: number } | null>(null);
+  const [decs, setDecs] = useState<Decision[]>([]);
+  useEffect(() => {
+    // decision engine paused until the end of the project (owner, 2026-12-01): priorities use the design's rules.
+    if (USE_ENGINE) recommend().then((r) => setRecs({ items: r.items, learned: r.learned_from })).catch(() => setRecs(null));
+    myDecisions().then(setDecs).catch(() => setDecs([]));
+  }, []);
+  const [draft, setDraft] = useState("");
+  const openList = () => { setDrawer(true); setPicked(null); };
+  const openBranch = (id: number) => { setDrawer(true); setPicked(id); };
+  const closeAll = () => { setDrawer(false); setPicked(null); };
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeAll(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
 
   const load = useCallback(() => {
     setFailed(false);
@@ -55,8 +93,17 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const greeting = t.greet[h < 12 ? 0 : h < 17 ? 1 : 2] + (ar ? "، " : ", ") + user.name;
   const roleName = T[lang].roles[user.role] ?? user.role;
   const isBranch = user.role === "branch_manager";
+  // header chips: sectors for company-wide roles, areas for a sector manager, none below that (as in the design)
+  const allRows = (data?.branches ?? []).filter((b) => b.lines);
+  const chipKind = GLOBAL.includes(user.role) ? "sector" : user.role === "sector_manager" ? "area" : "none";
+  const chipOpts: { id: number; name: string }[] = [];
+  allRows.forEach((b) => {
+    const id = chipKind === "sector" ? b.sector_id : b.area_id, name = chipKind === "sector" ? b.sector : b.area;
+    if (chipKind !== "none" && !chipOpts.some((o) => o.id === id)) chipOpts.push({ id, name });
+  });
+  const chipLabels = chipOpts.length > 1 ? [chipKind === "sector" ? t.allSectors : t.allAreas].concat(chipOpts.map((o) => o.name)) : [];
 
-  const shell = (body: React.ReactNode) => (
+  const shell = (body: React.ReactNode, overlay?: React.ReactNode) => (
     <div className="adm" dir={ar ? "rtl" : "ltr"} lang={lang}>
       <div className="adm-wrap">
         <aside className="adm-side" aria-label={t.navLabel}>
@@ -66,9 +113,9 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
           </div>
           <nav className="side-nav">
             {t.nav.map((label, i) => (
-              <button key={i} type="button" className="hz" aria-current={i === 0 ? "page" : undefined} onClick={i === 0 ? undefined : () => showToast(t.soonToast)}>
+              <button key={i} type="button" className="hz" aria-current={i === 0 ? "page" : undefined} onClick={i === 0 ? undefined : i === 1 ? openList : () => showToast(t.soonToast)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
-                <span>{label}</span>{i > 0 && <small>{t.soon}</small>}
+                <span>{label}</span>{i > 1 && <small>{t.soon}</small>}
               </button>
             ))}
           </nav>
@@ -85,6 +132,17 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
               <h1>{greeting}</h1>
             </div>
             <div className="head-actions">
+              {chipLabels.length > 0 && (
+                <div role="group" aria-label={chipKind === "sector" ? t.scopeL : t.areaL}>
+                  {chipLabels.map((label, i) => (
+                    <button key={i} type="button" className={"seg-btn" + (chip === i - 1 ? " on" : "")} aria-pressed={chip === i - 1} onClick={() => { setChip(i - 1); setPicked(null); }}>{label}</button>
+                  ))}
+                </div>
+              )}
+              <button type="button" className="sv-search" onClick={openList}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" /></svg>
+                <span>{t.search}</span>
+              </button>
               <div role="group" aria-label={t.langL}>
                 <button type="button" className={"seg-btn" + (!ar ? " on" : "")} aria-pressed={!ar} onClick={() => setLang("en")}>EN</button>
                 <button type="button" className={"seg-btn" + (ar ? " on" : "")} aria-pressed={ar} onClick={() => setLang("ar")}>ع</button>
@@ -96,6 +154,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
         </main>
       </div>
       {toast && <div role="status" className="toast" style={{ transform: `translateX(${ar ? "50%" : "-50%"})` }}>{toast}</div>}
+      {overlay}
     </div>
   );
 
@@ -104,7 +163,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   if (!data.through || !data.period || !data.month) return shell(<section className="card sv-card"><p className="sv-muted">{t.noData}</p></section>);
 
   const P = data.period, MO = data.month, q = P.kind === "quarter";
-  const rows = data.branches.filter((b) => b.lines);
+  const sel = chip >= 0 ? chipOpts[chip] : undefined;
+  const rows = !sel ? allRows : allRows.filter((b) => (chipKind === "sector" ? b.sector_id : b.area_id) === sel.id);
   const calc = (bs: typeof rows, ln: LineKey): M => {
     let sales = 0, salesT = 0, target = 0, sN = 0, sL = 0, has = false;
     bs.forEach((b) => {
@@ -137,7 +197,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
     + (weakest && weakest.m.pace < 100 ? t.sumWeak(t.lines[weakest.ln], pct(weakest.m.pace)) : weakest ? t.sumAllGood : "");
   const st0 = band(M.pace);
   const expW = (P.elapsed / P.days * 100) + "%";
-  const scopeName = isBranch ? rows[0]?.name : user.role === "area_manager" ? rows[0]?.area : user.role === "sector_manager" ? rows[0]?.sector : T[lang].branches(rows.length);
+  const scopeName = sel ? (chipKind === "sector" ? t.sectorName(sel.name) : t.areaName(sel.name)) : isBranch ? rows[0]?.name : user.role === "area_manager" ? rows[0]?.area : user.role === "sector_manager" ? rows[0]?.sector : T[lang].branches(rows.length);
   const loc = ar ? "ar-EG" : "en-GB";
   const pname = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString(loc, { ...o, numberingSystem: "latn" } as Intl.DateTimeFormatOptions);
   const periodName = q ? (ar ? "الربع " + ["الأول", "الثاني", "الثالث", "الرابع"][Number(P.key.slice(-1)) - 1] + " " + iso(lang, P.key.slice(0, 4)) : "Q" + P.key.slice(-1) + " " + P.key.slice(0, 4))
@@ -167,6 +227,174 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
   const ymax = stepN * 4;
   const ticks = [0, 1, 2, 3, 4].map((i) => ({ lbl: fk(stepN * i), pos: i * 25 + "%" }));
   const tipShift = ar ? "50%" : "-50%";
+
+  // branch ranking drawer (search, sort, below-90% filter, one-branch detail), as in the design
+  const qq = query.trim().toLowerCase();
+  const list = rows.map((b) => ({ b, m: calc([b], line) })).filter((x) => (!qq || x.b.name.toLowerCase().includes(qq) || x.b.area.toLowerCase().includes(qq)) && (!below || (x.m.hasTarget && x.m.pace < 90)));
+  list.sort(sort === "sales" ? (a, b) => b.m.sales - a.m.sales : sort === "left" ? (a, b) => b.m.rem - a.m.rem : (a, b) => (a.m.hasTarget ? a.m.pace : 1e9) - (b.m.hasTarget ? b.m.pace : 1e9));
+  const detB = picked === null ? undefined : allRows.find((b) => b.id === picked);
+  const pw = t.periodWords[P.kind === "quarter" ? 1 : 0];
+  const drawerEl = drawer && (
+    <div className="sv-dlg">
+      <button type="button" className="sv-scrim" aria-label={t.close} onClick={closeAll} />
+      <div role="dialog" aria-modal="true" aria-label={t.rankT} className="sv-drawer">
+        {!detB ? <>
+          <div className="sv-dhead">
+            <div className="sv-between" style={{ flexWrap: "nowrap" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span className="sv-dt">{t.rankT}</span>
+                <span className="sv-muted" style={{ fontSize: 13 }}>{t.lines[line] + " · " + pw + " · " + scopeName}</span>
+              </div>
+              <button type="button" className="sv-x-btn" aria-label={t.close} onClick={closeAll}>×</button>
+            </div>
+            <label className="sv-field">{t.searchL}
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchPh} autoFocus />
+            </label>
+            <div className="sv-between" style={{ alignItems: "center" }}>
+              <label className="sv-inline">{t.sortL}
+                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                  {(["pace", "sales", "left"] as Sort[]).map((v, i) => <option key={v} value={v}>{t.sorts[i]}</option>)}
+                </select>
+              </label>
+              <label className="sv-inline" style={{ cursor: "pointer" }}>
+                <input type="checkbox" checked={below} onChange={() => setBelow(!below)} className="sv-check" />{t.belowOnly}
+              </label>
+            </div>
+          </div>
+          <div className="sv-dbody">
+            {list.length === 0 && <p className="sv-muted" style={{ margin: "24px 10px", fontSize: 14 }}>{t.none}</p>}
+            {list.map((x, i) => (
+              <button key={x.b.id} type="button" className="sv-rank" onClick={() => setPicked(x.b.id)}>
+                <span className="r">{iso(lang, String(i + 1))}</span>
+                <span className="nm"><b>{x.b.name}</b><span>{t.areaOf(x.b.area)}</span></span>
+                <span className="v"><span>{fmt(x.m.sales) + " " + unit}</span>{x.m.hasTarget && <small>{t.leftShort(fk(x.m.rem))}</small>}</span>
+                <span className="sv-pill s" style={{ minWidth: 54, textAlign: "center", ...pill(x.m.hasTarget ? x.m.pace : null) }}>{x.m.hasTarget ? pct(x.m.pace) : t.noTarget}</span>
+              </button>
+            ))}
+          </div>
+        </> : (() => {
+          const bm = calc([detB], line);
+          return <>
+            <div className="sv-dhead row-h">
+              <button type="button" className="sv-back" onClick={() => setPicked(null)}><span aria-hidden="true">{ar ? "→" : "←"}</span>{t.back}</button>
+              <button type="button" className="sv-x-btn" aria-label={t.close} onClick={closeAll}>×</button>
+            </div>
+            <div className="sv-dbody det">
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span className="sv-dname">{detB.name}</span>
+                <span className="sv-muted" style={{ fontSize: 13 }}>{t.areaOf(detB.area) + " · " + t.sectorName(detB.sector)}</span>
+              </div>
+              <div className="sv-dstats">
+                <div><span>{t.paceToday}</span><b style={{ color: bm.hasTarget ? band(bm.pace).c : "#16161A" }}>{bm.hasTarget ? pct(bm.pace) : "—"}</b></div>
+                <div><span>{t.vsLast}</span><b>{sgn(bm.growth)}</b></div>
+              </div>
+              <span className="sv-eyebrow">{t.detLines + " · " + pw}</span>
+              {LINES.map((ln) => {
+                const m = calc([detB], ln), u = t.units[UNIT[ln]];
+                return (
+                  <div key={ln} className="sv-dline">
+                    <div className="sv-between" style={{ alignItems: "center", flexWrap: "nowrap" }}>
+                      <span style={{ fontSize: 14, fontWeight: 500 }}>{t.lines[ln]}</span>
+                      <span className="sv-pill s" style={pill(m.hasTarget ? m.pace : null)}>{m.hasTarget ? pct(m.pace) : t.noTarget}</span>
+                    </div>
+                    <span className="tr">
+                      <span style={{ width: Math.min(100, m.ach) + "%", background: ln === line ? "#16161A" : "#B9B8C4" }} />
+                      <span aria-hidden="true" className="ex" style={{ insetInlineStart: expW }} />
+                    </span>
+                    <div className="g3">
+                      <span>{t.sold}<b>{fmt(m.sales) + " " + u}</b></span>
+                      <span>{t.targetW}<b>{m.hasTarget ? fmt(m.target) + " " + u : "—"}</b></span>
+                      <span>{t.perDayW}<b>{m.hasTarget ? fmt(m.perDay) + " " + u : "—"}</b></span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>;
+        })()}
+      </div>
+    </div>
+  );
+
+  // today's priorities, worked out from the numbers as in the design, plus the user's own
+  type Task = { id: string; title: string; sub: string; tag: string; kind: number };
+  const auto: Task[] = isBranch
+    ? allM.filter((x) => x.m.hasTarget && x.m.pace < 100).map((x) => ({ id: "push-" + x.ln, title: t.taskPush(t.lines[x.ln]), sub: t.taskPushSub(fmt(x.m.perDay), t.units[UNIT[x.ln]]), tag: t.tagToday, kind: 0 }))
+      .concat([{ id: "team", title: t.taskTeam, sub: t.taskTeamSub, tag: t.tagToday, kind: 0 }])
+    : byPace.slice(0, 2).filter((x) => x.m.pace < 100).map((x) => ({ id: "call-" + x.b.id, title: t.taskCall(x.b.name), sub: t.taskCallSub(fmt(x.m.perDay), unit, t.perWords[q ? 1 : 0]), tag: t.tagToday, kind: 0 }));
+  if (!isBranch && weakest && weakest.m.pace < 100) auto.push({ id: "line-" + weakest.ln, title: t.taskLine(t.lines[weakest.ln]), sub: t.taskLineSub(pct(weakest.m.pace)), tag: t.tagToday, kind: 0 });
+  if (GLOBAL.includes(user.role) && rows.some((b) => b.lines!.total.target === null)) auto.push({ id: "review", title: t.taskReview, sub: t.taskReviewSub, tag: t.tagLater, kind: 1 });
+  // engine tasks replace the rule-based ones when the server has recommendations; ticking one records the decision
+  const engine = recs && recs.items.length > 0;
+  const decOf = (r: Rec) => decs.find((d) => d.branch_id === r.branch_id && d.line === r.line && d.action === r.action);
+  const recTasks: (Task & { rec: Rec })[] = engine ? recs!.items.map((r) => ({
+    id: `e-${r.branch_id}-${r.line}-${r.action}`, rec: r, tag: t.tagToday, kind: 0,
+    title: (t.act[r.action] ?? t.act.call_manager)(r.branch, t.lines[r.line]),
+    sub: t.recSub(t.lines[r.line], pct(r.pace), iso(lang, (r.expected_uplift * 100).toFixed(1) + "%"))
+      + (r.basis === "rule" ? t.recRule : t.recLearned(iso(lang, String(r.evidence)))),
+  })) : [];
+  const customs = decs.filter((d) => d.action === "custom");
+  type TaskX = Task & { rec?: Rec; dec?: Decision };
+  const tasks: TaskX[] = (engine ? (recTasks as TaskX[]).concat(auto.filter((k) => k.kind === 1)) : (auto as TaskX[]))
+    .concat(customs.map((d) => ({ id: "c-" + d.id, title: d.note ?? "", sub: t.tagMine, tag: t.tagMine, kind: 2, dec: d })))
+    .concat(prio.mine.map((m, i) => ({ id: "mine-" + i, title: m, sub: t.tagMine, tag: t.tagMine, kind: 2 })));
+  const isDone = (k: (typeof tasks)[number]) => (k.rec ? !!decOf(k.rec) : !!prio.done[k.id]);
+  const doneN = tasks.filter(isDone).length;
+  const toggle = (k: (typeof tasks)[number]) => {
+    if (!k.rec) { savePrio({ ...prio, done: { ...prio.done, [k.id]: !prio.done[k.id] } }); return; }
+    const d = decOf(k.rec);
+    (d ? undoDecision(d.id).then(() => setDecs((xs) => xs.filter((x) => x.id !== d.id)))
+      : recordDecision({ action: k.rec.action, branch_id: k.rec.branch_id, line: k.rec.line }).then((n) => setDecs((xs) => xs.concat([n]))))
+      .catch(() => showToast(t.saveFailed));
+  };
+  const tagStyles = [{ background: "#FDECEA", color: "#B42318" }, { background: "#EFEAFB", color: "#5B3FA6" }, { background: "#ECEBF1", color: "#55555F" }];
+  const saveTask = () => {
+    const v = draft.trim(); if (!v) return;
+    recordDecision({ action: "custom", note: v }).then((n) => { setDecs((xs) => xs.concat([n])); setDraft(""); setAdding(false); showToast(t.taskAdded); })
+      .catch(() => showToast(t.saveFailed));
+  };
+  const prioCard = (
+    <section className="card sv-card sv-prio">
+      <div className="sv-between sv-prio-h">
+        <span className="sv-t17">{t.prioT}<small>{t.prioCount(iso(lang, String(doneN)), iso(lang, String(tasks.length)))}</small></span>
+        <button type="button" className="sv-add" onClick={() => setAdding(true)}><span aria-hidden="true">+</span>{t.addTask}</button>
+      </div>
+      {adding && (
+        <div className="sv-new">
+          <label className="sv-field" style={{ flex: "1 1 260px" }}>{t.newTask}
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.taskPh} autoFocus onKeyDown={(e) => { if (e.key === "Enter") saveTask(); }} />
+          </label>
+          <button type="button" className="sv-save" onClick={saveTask}>{t.save}</button>
+          <button type="button" className="sv-cancel" onClick={() => { setAdding(false); setDraft(""); }}>{t.cancel}</button>
+        </div>
+      )}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {tasks.map((k) => {
+          const done = isDone(k);
+          return (
+            <label key={k.id} className="sv-task">
+              <input type="checkbox" checked={done} onChange={() => toggle(k)} />
+              <span className="tx"><span className={done ? "dn" : ""}>{k.title}</span><small>{k.sub}</small></span>
+              <span className="tg" style={tagStyles[k.kind]}>{k.tag}</span>
+            </label>
+          );
+        })}
+      </div>
+    </section>
+  );
+
+  // seller ranking, within the chosen scope (design: sellers card)
+  const inScope = new Map(rows.map((b) => [b.id, b]));
+  const sAll = (data.sellers ?? []).filter((x) => inScope.has(x.branch_id)).map((x) => {
+    const b = inScope.get(x.branch_id)!, f = x.lines[line], tot = x.lines.total.sales, bs = b.lines![line].sales;
+    return { x, b, sales: f.sales, share: bs > 0 ? f.sales / bs * 100 : 0, inv: x.invoices, avt: x.invoices ? tot / x.invoices : 0,
+      noi: x.invoices ? x.items / x.invoices : 0, g: f.last_same_days ? (f.month_sales / f.last_same_days - 1) * 100 : null };
+  });
+  const sq = sQ.trim().toLowerCase();
+  const sList = sAll.filter((r) => !sq || r.x.name.toLowerCase().includes(sq) || r.b.name.toLowerCase().includes(sq))
+    .sort((a, b) => sSort === "growth" ? (b.g ?? -1e9) - (a.g ?? -1e9) : b[sSort] - a[sSort]);
+  const sRows = sAllOn ? sList : sList.slice(0, 10);
+  const medal = [{ background: "#FFF1D6", color: "#8A5300" }, { background: "#ECEBF1", color: "#3D3D46" }, { background: "#F7E7E5", color: "#8E3A33" }];
 
   const seg = (on: boolean) => "seg-btn" + (on ? " on" : "");
 
@@ -260,7 +488,10 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
       <div className="sv-side">
         <div className="row">
           <section className="sv-gauge">
-            <span className="sv-eyebrow b">{isBranch ? t.monthGone : t.onPaceL}</span>
+            <div className="sv-between" style={{ alignSelf: "stretch", alignItems: "center", flexWrap: "nowrap" }}>
+              <span className="sv-eyebrow b">{isBranch ? t.monthGone : t.onPaceL}</span>
+              {!isBranch && <button type="button" className="sv-go" aria-label={t.viewOnPace} onClick={openList}><span aria-hidden="true">{arrow}</span></button>}
+            </div>
             <div className="g">
               <svg width="150" height="84" viewBox="0 0 150 84" aria-hidden="true">
                 <path d="M12 78 A63 63 0 0 1 138 78" fill="none" stroke="#FFFFFF" strokeOpacity=".7" strokeWidth="10" strokeLinecap="round" pathLength={100} />
@@ -307,8 +538,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
       </div>
     </div>
 
-    {!isBranch && byPace.length > 0 && (
-      <div className="row">
+    <div className="row">
+      {!isBranch && byPace.length > 0 && (<>
         <section className="card sv-card sv-attn">
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="sv-eyebrow">{t.attnL}</span>
@@ -316,15 +547,61 @@ export default function ManagerView({ lang, setLang, user, onSignOut }:
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             {byPace.slice(0, 3).map((x) => (
-              <div key={x.b.id} className="sv-worst">
+              <button key={x.b.id} type="button" className="sv-worst" onClick={() => openBranch(x.b.id)}>
                 <span className="ini" aria-hidden="true">{x.b.name.replace(/^(ال|El-|Al-)/, "").charAt(0)}</span>
                 <span className="nm"><b>{x.b.name}</b><span>{t.areaOf(x.b.area)}</span></span>
                 <span className="sv-pill s" style={pill(x.m.pace)}>{pct(x.m.pace)}</span>
-              </div>
+              </button>
             ))}
           </div>
+          <button type="button" className="sv-more" style={{ display: "inline-flex", alignItems: "center", gap: 8 }} onClick={openList}>{t.viewAll}<span aria-hidden="true">{arrow}</span></button>
         </section>
-      </div>
+      </>)}
+      {prioCard}
+    </div>
+
+    {sAll.length > 0 && (
+      <section className="card sv-card sv-sellers" aria-label={isBranch ? t.sTeam : t.sTitle(scopeName ?? "")}>
+        <div className="sv-between" style={{ alignItems: "flex-end" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span className="sv-eyebrow" style={{ fontSize: 11 }}>{t.sellersL}</span>
+            <span className="sv-t17">{isBranch ? t.sTeam : t.sTitle(scopeName ?? "")}</span>
+            <span className="sv-muted" style={{ fontSize: 12 }}>{t.sSub(iso(lang, String(sAll.length)), T[lang].branches(rows.length))}</span>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
+            <div role="group" aria-label={t.sRankBy} className="sv-light">
+              {(["sales", "growth", "avt", "noi"] as SSort[]).map((k, i) => (
+                <button key={k} type="button" className={seg(sSort === k)} aria-pressed={sSort === k} onClick={() => setSSort(k)}>{t.sSorts[i]}</button>
+              ))}
+            </div>
+            <label className="sv-field" style={{ fontSize: 12 }}>{t.sSearch}
+              <input value={sQ} onChange={(e) => setSQ(e.target.value)} placeholder={t.sSearchPh} className="s" />
+            </label>
+          </div>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table className="sv-table">
+            <thead><tr>{t.sCols.map((c, i) => <th key={i} style={{ textAlign: i < 2 ? "start" : "end" }}>{c}</th>)}</tr></thead>
+            <tbody>
+              {sRows.map((r, i) => (
+                <tr key={r.x.branch_id + "|" + r.x.name}>
+                  <td><span className="rk" style={medal[i] ?? { color: "#6E6E7A" }}>{iso(lang, String(i + 1))}</span></td>
+                  <td><span className="who"><span className="ini" aria-hidden="true">{r.x.name.charAt(0)}</span>
+                    <span className="nm"><b>{r.x.name}</b><span>{isBranch ? r.b.name : r.b.name + " · " + t.areaOf(r.b.area)}</span></span></span></td>
+                  <td className="e" style={{ fontWeight: 500, whiteSpace: "nowrap" }}>{fmt(r.sales) + " " + unit}</td>
+                  <td className="e"><span className="sh"><span><span style={{ width: Math.min(100, r.share) + "%" }} /></span>{pct(r.share)}</span></td>
+                  <td className="e">{fmt(r.inv)}</td>
+                  <td className="e">{fmt(r.avt)}</td>
+                  <td className="e">{iso(lang, r.noi.toFixed(1))}</td>
+                  <td className="e"><span className="sv-pill s" style={r.g === null ? pill(null) : r.g >= 0 ? { background: "#E6F4EA", color: "#2F7D43" } : { background: "#FDECEA", color: "#B42318" }}>{r.g === null ? "—" : sgn(r.g)}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {sList.length === 0 && <p className="sv-muted" style={{ margin: "18px 10px", fontSize: 14 }}>{t.sNone}</p>}
+        </div>
+        {sList.length > 10 && <button type="button" className="sv-more" onClick={() => setSAllOn(!sAllOn)}>{sAllOn ? t.sTopTxt : t.sAllTxt(iso(lang, String(sList.length)))}</button>}
+      </section>
     )}
-  </>);
+  </>, drawerEl);
 }

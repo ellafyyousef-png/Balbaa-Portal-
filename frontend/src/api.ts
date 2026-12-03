@@ -48,6 +48,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const body = await res.json().catch(() => null);
     throw new ApiError(res.status, typeof body?.detail === "string" ? body.detail : undefined);
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
@@ -115,8 +116,25 @@ export type Overview = {
   month?: { days: number; elapsed: number };
   branches: OverviewBranch[];
   daily?: ({ date: string } & Record<LineKey, number>)[];
+  sellers?: OverviewSeller[];
+};
+export type OverviewSeller = {
+  branch_id: number; name: string; invoices: number; items: number;
+  lines: Record<LineKey, { sales: number; month_sales: number; last_same_days: number }>;
 };
 
 export function salesOverview(period: "month" | "quarter") {
   return request<Overview>(`/sales/overview?period=${period}`);
 }
+
+// Decision engine: recommended actions for weak branch lines, and the decisions the user took.
+export type Rec = {
+  branch_id: number; branch: string; area: string; line: LineKey; action: string; pace: number;
+  expected_uplift: number; evidence: number; basis: "learned" | "rule"; gain: number;
+};
+export type Decision = { id: number; action: string; branch_id: number | null; line: LineKey | null; note: string | null; decided_on: string; uplift: number | null };
+export const recommend = () => request<{ through: string | null; learned_from: number; items: Rec[] }>("/decisions/recommend");
+export const myDecisions = () => request<Decision[]>("/decisions");
+export const recordDecision = (body: { action: string; branch_id?: number; line?: LineKey; note?: string }) =>
+  request<Decision>("/decisions", { method: "POST", body: JSON.stringify(body) });
+export const undoDecision = (id: number) => request<void>(`/decisions/${id}`, { method: "DELETE" });

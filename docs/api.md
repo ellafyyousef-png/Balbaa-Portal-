@@ -78,5 +78,24 @@ Sales vs target for the user's scope, up to the newest loaded day (`through`). P
 (`total`, `pushing`, `must`, `cosmetics`): `sales` (period to date), `target` (null = none; a quarter without its own
 row = sum of its months), `month_sales` and `last_same_days` (this month to date vs the same days last month).
 Plus `period` (start, end, days, elapsed), `month` and `daily` (scope totals per day). 403 if the user has no branches.
+`sellers`: one row per (branch, seller name) with sales in the period: `branch_id`, `name`, `invoices` (distinct
+sale invoices), `items` (sale lines; returns left out of both), and `lines.<line>` = `sales`, `month_sales`,
+`last_same_days`. The screen works out share of branch, AVT (total / invoices), NOI/T (items / invoices) and growth.
 Line rules (owner, 2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (counted in pieces);
 cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
+
+## Decisions (decision engine)
+
+Managers' actions on weak branch lines are recorded, measured and learned from (`backend/app/engine`).
+Actions: `push_line`, `transfer_stock`, `extra_seller`, `cross_sell`, `call_manager`, `team_review`, or `custom` (a note).
+
+- `POST /decisions` `{action, branch_id, line}` or `{action: "custom", note}` → 201 decision. Stores the line's pace,
+  gap band (deep < 80, mid < 90, light), branch size band and average daily sales of the last 7 days.
+- `GET /decisions` → the user's decisions for the latest data day. `DELETE /decisions/{id}` → 204 (own, not yet measured).
+- `GET /decisions/recommend?limit=6` → `{through, learned_from, items: [{branch_id, branch, area, line, action, pace,
+  expected_uplift, evidence, basis: "learned"|"rule", gain}]}`. First fills outcomes of decisions with 7 later days
+  loaded (uplift = daily sales after / before − 1), learns the effect of each action per line × gap × size (thin cells
+  shrink to their parent, then to the starting rule), then OR-Tools CP-SAT picks the best set: up to 2 actions per branch,
+  1 per branch line, at most 6 stock transfers and 4 extra sellers.
+
+Simulation with invented data: `python data/scripts/simulate_decision_engine.py --report out/report.md --invoices out/sales.xlsx`.

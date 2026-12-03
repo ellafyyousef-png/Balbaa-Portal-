@@ -73,6 +73,37 @@ def _sum_by_branch(db: Session, ids: list[int], start: dt.date, end: dt.date) ->
     return {r.branch_id: {ln: Decimal(getattr(r, ln)) for ln in LINES} for r in db.execute(q)}
 
 
+def _sellers(db: Session, ids: list[int], start: dt.date, through: dt.date, lm: tuple[dt.date, dt.date],
+             month_start: dt.date) -> list[dict]:
+    """One row per (branch, seller): line sales for the period, invoices and item lines (sales only, returns
+    left out), and the same-days-last-month figures for growth. Sellers are matched by name, as in the sheet."""
+    name = func.trim(SalesLine.seller_name)
+    sale_only = SalesLine.is_return.is_(False)
+
+    def grouped(a: dt.date, b: dt.date, extra: bool = False):
+        cols = [SalesLine.branch_id, name.label("seller"), *[_amount(ln).label(ln) for ln in LINES]]
+        if extra:
+            cols += [func.count(func.distinct(case((sale_only, SalesLine.invoice_no)))).label("invoices"),
+                     func.coalesce(func.sum(case((sale_only, 1), else_=0)), 0).label("items")]
+        q = (select(*cols).where(SalesLine.branch_id.in_(ids), SalesLine.sale_date.between(a, b),
+                                 SalesLine.seller_name.is_not(None), name != "")
+             .group_by(SalesLine.branch_id, name))
+        return {(r.branch_id, r.seller): r for r in db.execute(q)}
+
+    now = grouped(start, through, extra=True)
+    month = now if month_start == start else grouped(month_start, through)
+    last = grouped(*lm)
+    out = []
+    for (bid, seller), r in now.items():
+        m, lr = month.get((bid, seller)), last.get((bid, seller))
+        out.append({
+            "branch_id": bid, "name": seller, "invoices": int(r.invoices), "items": int(r.items),
+            "lines": {ln: {"sales": _num(getattr(r, ln)), "month_sales": _num(getattr(m, ln)) if m else 0.0,
+                           "last_same_days": _num(getattr(lr, ln)) if lr else 0.0} for ln in LINES},
+        })
+    return out
+
+
 def _num(v: Decimal | float | int) -> float:
     return round(float(v), 2)
 
@@ -141,4 +172,5 @@ def overview(
         "month": {"days": calendar.monthrange(through.year, through.month)[1], "elapsed": through.day},
         "branches": out_branches,
         "daily": daily,
+        "sellers": _sellers(db, ids, start, through, (lm_start, lm_end), through.replace(day=1)),
     }
