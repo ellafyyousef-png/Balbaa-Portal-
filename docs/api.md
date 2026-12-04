@@ -96,6 +96,8 @@ sale invoices), `items` (sale lines; returns left out of both), and `lines.<line
 `last_same_days`. The screen works out share of branch, AVT (total / invoices), NOI/T (items / invoices) and growth.
 Line rules (owner, 2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (counted in pieces);
 cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
+`lines`: the lines this user may see. Beauty roles (cosmetics_manager, supervisor) get `["cosmetics", "must"]` only;
+the other line keys are left out of `branches`, `daily` and `sellers` for them.
 
 ## Admin › Users tab: `/admin/accounts` (admin only)
 - `GET /admin/accounts` → `users` (`code`, `name`, `role`, `active`, `scope` = `{level, id, name}` or null, `issue` =

@@ -3,11 +3,14 @@
 // to the user's scope. Advisors = the beauty sellers sheet.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { englishCopy } from "../translit";
-import { BeautyAdvisor, BeautyBranch, BeautyLine, BeautyOverview, Me, beautyOverview } from "../api";
+import { LineKey, BeautyAdvisor, BeautyBranch, BeautyLine, BeautyOverview, Me, beautyOverview } from "../api";
 import { Lang } from "../i18n";
 import { day, headerDate, iso, throughDate } from "../admin/format";
 import { beautyText } from "./text";
 import { LoadingBody } from "../system/System";
+import ManagerView from "../sales/ManagerView";
+import ReportsView from "../admin/ReportsView";
+import { reportsText } from "../admin/reportsText";
 import UserSettings, { SettingsButton } from "../account/UserSettings";
 import "../admin/admin.css";
 import "../sales/sales.css";
@@ -486,40 +489,75 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
   return frame(main, <>{toastEl}{drawerEl}</>, toast);
 }
 
-/** The beauty roles' own screen: side menu from the design plus BeautyBody (or their own Settings page). */
+// Side menu targets, as in the design (Beauty.dc.html): Overview opens the sales overview limited to the beauty
+// lines (the supervisor's is their own scope), Branches opens its branch list, Reports the reports library.
+// Stock is still to come.
+const OVERVIEW = 0, BEAUTY = 1, BRANCHES = 2, REPORTS = 4, SETTINGS = -1; // Settings: own page, under the menu
+const LIVE = (i: number) => i !== 3;
+// The beauty lines the server sends these roles (GET /sales/overview).
+const BEAUTY_LINES: LineKey[] = ["cosmetics", "must"];
+
+/** The beauty roles' own screen: side menu from the design plus BeautyBody, the sales overview or Reports. */
 export default function BeautyView({ lang, setLang, user, onSignOut }: { lang: Lang; setLang: (l: Lang) => void; user: Me; onSignOut: () => void }) {
   const t = beautyText(lang);
   const ar = lang === "ar";
-  const [mine, setMine] = useState(false);
   const roleName = t.roleNames[user.role] ?? user.role;
-  return (
-    <BeautyBody lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} frame={(main, overlay, toast) => (
-      <div className="adm" dir={ar ? "rtl" : "ltr"} lang={lang}>
-        <div className="adm-wrap">
-          <aside className="adm-side" aria-label={t.navLabel}>
-            <div className="side-brand">
-              <img src="/logo.png" alt={t.brand} />
-              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{t.brand}</b><span className="side-muted">{t.workspace}</span></div>
-            </div>
-            <nav className="side-nav">
-              {t.nav.map((label, i) => (
-                <button key={i} type="button" className="hz" aria-current={i === 1 && !mine ? "page" : undefined} onClick={i === 1 ? () => setMine(false) : () => toast(t.soonToast)}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
-                  <span>{label}</span>{i !== 1 && <small>{t.soon}</small>}
-                </button>
-              ))}
-            </nav>
-            <div style={{ flex: 1 }} />
-            <SettingsButton lang={lang} on={mine} onClick={() => setMine(true)} />
-            <div className="side-me">
-              <span className="side-av" aria-hidden="true">{initials(user.name)}</span>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{user.name}</b><span className="side-muted">{roleName}</span></div>
-            </div>
-          </aside>
-          <main className="adm-main sv">{mine ? <UserSettings lang={lang} setLang={setLang} user={user} roleName={roleName} onSignOut={onSignOut} toast={toast} /> : main}</main>
-        </div>
-        {overlay}
+  const [nav, setNav] = useState(BEAUTY);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const timer = useRef<number>();
+  const ownToast = useCallback((m: string) => { setToastMsg(m); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setToastMsg(null), 2600); }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const ownToastEl = toastMsg && <div role="status" className="toast" style={{ transform: `translateX(${ar ? "50%" : "-50%"})` }}>{toastMsg}</div>;
+
+  const shell = (main: React.ReactNode, overlay: React.ReactNode, toast: (m: string) => void) => (
+    <div className="adm" dir={ar ? "rtl" : "ltr"} lang={lang}>
+      <div className="adm-wrap">
+        <aside className="adm-side" aria-label={t.navLabel}>
+          <div className="side-brand">
+            <img src="/logo.png" alt={t.brand} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{t.brand}</b><span className="side-muted">{t.workspace}</span></div>
+          </div>
+          <nav className="side-nav">
+            {t.nav.map((label, i) => (
+              <button key={i} type="button" className="hz" aria-current={i === nav ? "page" : undefined} onClick={LIVE(i) ? () => setNav(i) : () => toast(t.soonToast)}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
+                <span>{label}</span>{!LIVE(i) && <small>{t.soon}</small>}
+              </button>
+            ))}
+          </nav>
+          <div style={{ flex: 1 }} />
+          <SettingsButton lang={lang} on={nav === SETTINGS} onClick={() => setNav(SETTINGS)} />
+          <div className="side-me">
+            <span className="side-av" aria-hidden="true">{initials(user.name)}</span>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{user.name}</b><span className="side-muted">{roleName}</span></div>
+          </div>
+        </aside>
+        <main className={"adm-main" + (nav === REPORTS ? "" : " sv")}>{main}</main>
       </div>
-    )} />
+      {overlay}
+    </div>
   );
+
+  if (nav === OVERVIEW || nav === BRANCHES) return (
+    <ManagerView key={nav} lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} list={nav === BRANCHES}
+      onListClose={() => setNav(OVERVIEW)} frame={(main, overlay) => shell(main, <>{overlay}{ownToastEl}</>, ownToast)} />
+  );
+  if (nav === SETTINGS) return shell(<UserSettings lang={lang} setLang={setLang} user={user} roleName={roleName} onSignOut={onSignOut} toast={ownToast} />, ownToastEl, ownToast);
+  if (nav === REPORTS) return shell(<>
+    <header className="adm-head">
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <span className="date">{headerDate(lang, new Date())}</span>
+        <h1>{reportsText(lang).title}</h1>
+      </div>
+      <div className="head-actions">
+        <div role="group" aria-label={t.langL}>
+          <button type="button" className={"seg-btn" + (!ar ? " on" : "")} aria-pressed={!ar} onClick={() => setLang("en")}>EN</button>
+          <button type="button" className={"seg-btn" + (ar ? " on" : "")} aria-pressed={ar} onClick={() => setLang("ar")}>ع</button>
+        </div>
+        <button type="button" className="b-out" onClick={onSignOut}>{t.signOut}</button>
+      </div>
+    </header>
+    <ReportsView lang={lang} toast={ownToast} lines={BEAUTY_LINES} />
+  </>, ownToastEl, ownToast);
+  return <BeautyBody lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} frame={shell} />;
 }

@@ -145,6 +145,8 @@ export type OverviewBranch = {
 };
 export type Overview = {
   through: string | null;
+  /** Lines this user may see; beauty roles get only "cosmetics" and "must" and the other keys are left out. */
+  lines?: LineKey[];
   period?: { kind: "month" | "quarter" | "day"; key: string; start: string; end: string; days: number; elapsed: number };
   month?: { days: number; elapsed: number };
   branches: OverviewBranch[];
