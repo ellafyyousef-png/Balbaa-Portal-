@@ -4,6 +4,7 @@ Grouped tables with one column group per sales line (the Reports screen's tables
 on one sheet (see _pivot_parts). Other tables get a summary sheet: logo and title, rows grouped by group_by with a
 formula total per group (folding with +/-), and percent columns coloured green from 100%, amber from 90%, red below."""
 import datetime as dt
+import math
 import io
 import re
 import zipfile
@@ -268,8 +269,8 @@ def _pivot_data(ws, t, rows, plan) -> tuple[list[str], list[list]]:
     out = []
     for r in rows:
         for label, start in lines:
-            out.append([r[i] if r[i] not in (None, "") else "—" for i in order] + [label] +
-                       [r[start + i - lead] if isinstance(r[start + i - lead], (int, float)) else None for i in nums])
+            out.append([CONTROL.sub("", str(r[i])).strip() or "—" if r[i] is not None else "—" for i in order] + [CONTROL.sub("", label)] +
+                       [_num(r[start + i - lead]) for i in nums])
     for j, v in enumerate(names, 1):
         x = ws.cell(1, j, v)
         x.font, x.fill, x.border = Font(name=FONT, bold=True, color="FFFFFF"), _fill(RED), BOX
@@ -282,6 +283,13 @@ def _pivot_data(ws, t, rows, plan) -> tuple[list[str], list[list]]:
         ws.column_dimensions[col_letter(j)].width = 18 if j <= len(order) + 1 else 15
     ws.freeze_panes = "A2"
     return names, out
+
+
+def _num(v):
+    return float(v) if isinstance(v, (int, float)) and math.isfinite(v) else None
+
+
+CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
 def _q(name: str) -> str:
@@ -308,9 +316,12 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
     for j in range(n_text, len(names)):
         vals = [r[j] for r in out if r[j] is not None]
         blank = ' containsBlank="1"' if len(vals) < len(out) else ""
-        rng = f' minValue="{min(vals)}" maxValue="{max(vals)}"' if vals else ""
-        fields.append(f'<cacheField name={quoteattr(names[j])} numFmtId="0"><sharedItems containsString="0"{blank} '
-                      f'containsNumber="1"{rng}/></cacheField>')
+        if vals:
+            items = f'containsSemiMixedTypes="0" containsString="0"{blank} containsNumber="1" minValue="{min(vals)}" maxValue="{max(vals)}"' \
+                if not blank else f'containsString="0"{blank} containsNumber="1" minValue="{min(vals)}" maxValue="{max(vals)}"'
+        else:  # no value at all (e.g. no targets uploaded for a line): a blank-only field, as Excel writes it
+            items = 'containsNonDate="0" containsString="0" containsBlank="1"'
+        fields.append(f'<cacheField name={quoteattr(names[j])} numFmtId="0"><sharedItems {items}/></cacheField>')
     calc = []  # (field name, formula) for each percent column with a ratio
     for i in per:
         r = t.ratios[i] if i < len(t.ratios) else None
