@@ -353,13 +353,32 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
     pf += ['<pivotField dataField="1" compact="0" outline="0" dragToRow="0" dragToCol="0" dragToPage="0" showAll="0" '
            'defaultSubtotal="0"/>'] * len(calc)
     calc_at = {name: len(names) + k for k, (name, _) in enumerate(calc)}
-    dfs = []
+    dfs, pct_df = [], []
     for i in per:  # the values in the screen's order
         if t.kinds[i] == "num":
             dfs.append(f'<dataField name={quoteattr(t.columns[i] + " ")} fld="{n_text + nums.index(i)}" baseField="0" baseItem="0" numFmtId="3"/>')
         elif t.columns[i] in calc_at:
+            pct_df.append(len(dfs))
             dfs.append(f'<dataField name={quoteattr(t.columns[i] + "  ")} fld="{calc_at[t.columns[i]]}" baseField="0" baseItem="0" numFmtId="10"/>')
     top = PIVOT_ROW
+    # Achievement bars tied to the PivotTable (Excel drops cell formatting inside a PivotTable when it refreshes):
+    # the same chain as _bars, scoped to "all cells showing" each percent value.
+    first = top + 3  # a caption row, then two heading rows: the lines, then the value names
+    cols = [lead + k * len(dfs) + d for k in range(len(lines)) for d in pct_df]
+    sqref = " ".join(f"{col_letter(c + 1)}{first}:{col_letter(c + 1)}{first + len(out) * 2}" for c in cols)
+    a = f"{col_letter(cols[0] + 1)}{first}" if cols else "A1"
+    chain = [("stop", f"NOT(ISNUMBER({a}))"), ("bar", BAR_RED), ("stop", f"{a}<0.9"), ("bar", BAR_AMBER), ("stop", f"{a}<=0.95"),
+             ("bar", BAR_GREEN)]
+    rules = "".join(f'<cfRule type="expression" priority="{n}" stopIfTrue="1"><formula>{escape(v)}</formula></cfRule>' if k == "stop" else
+                    f'<cfRule type="dataBar" priority="{n}"><dataBar><cfvo type="num" val="0"/><cfvo type="num" val="1"/>'
+                    f'<color rgb="FF{v}"/></dataBar></cfRule>' for n, (k, v) in enumerate(chain, 1))
+    area = (f'<pivotAreas count="1"><pivotArea type="data" outline="0" collapsedLevelsAreSubtotals="1" fieldPosition="0"><references count="1">'
+            f'<reference field="4294967294" count="{len(pct_df)}" selected="0">' + "".join(f'<x v="{d}"/>' for d in pct_df)
+            + '</reference></references></pivotArea></pivotAreas>')
+    pivot_cf = (f'<conditionalFormats count="{len(chain)}">' + "".join(
+        f'<conditionalFormat scope="data" priority="{n}">{area}</conditionalFormat>' for n in range(1, len(chain) + 1))
+        + "</conditionalFormats>") if cols else ""
+    sheet_cf = f'<conditionalFormatting pivot="1" sqref="{sqref}">{rules}</conditionalFormatting>' if cols else ""
     files["xl/pivotTables/pivotTable1.xml"] = (
         f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotTableDefinition xmlns="{X}" name="BalbaaReport" cacheId="1" '
         f'applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" '
@@ -370,7 +389,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
         f'<pivotFields count="{len(pf)}">{"".join(pf)}</pivotFields>'
         f'<rowFields count="{line_f}">' + "".join(f'<field x="{j}"/>' for j in range(line_f)) + '</rowFields><rowItems count="1"><i t="grand"><x/></i></rowItems>'
         f'<colFields count="2"><field x="{line_f}"/><field x="-2"/></colFields><colItems count="1"><i/></colItems>'
-        f'<dataFields count="{len(dfs)}">{"".join(dfs)}</dataFields>'
+        f'<dataFields count="{len(dfs)}">{"".join(dfs)}</dataFields>{pivot_cf}'
         f'<pivotTableStyleInfo name="PivotStyleMedium2" showRowHeaders="1" showColHeaders="1" showRowStripes="0" '
         f'showColStripes="0" showLastColumn="1"/></pivotTableDefinition>').encode()
     files["xl/pivotTables/_rels/pivotTable1.xml.rels"] = (
@@ -431,8 +450,11 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
         '<Relationship Id="rIdPivot1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" '
         'Target="/xl/pivotTables/pivotTable1.xml"/>' + ('<Relationship Id="rIdSlicers" Type="http://schemas.microsoft.com/office/2007/'
         'relationships/slicer" Target="/xl/slicers/slicer1.xml"/>' if slicer_fields else "") + '</Relationships>').encode()
+    sheet1 = text("xl/worksheets/sheet1.xml")
+    assert "<conditionalFormatting" not in sheet1
+    files["xl/worksheets/sheet1.xml"] = sheet1.replace("<pageMargins", sheet_cf + "<pageMargins", 1).encode()
     if slicer_fields:
-        files["xl/worksheets/sheet1.xml"] = text("xl/worksheets/sheet1.xml").replace(
+        files["xl/worksheets/sheet1.xml"] = files["xl/worksheets/sheet1.xml"].decode().replace(
         "</worksheet>", f'<extLst><ext uri="{{A8765BA9-456A-4dab-B4F3-ACF838C121DE}}" xmlns:x14="{X14}"><x14:slicerList>'
                         f'<x14:slicer xmlns:r="{R}" r:id="rIdSlicers"/></x14:slicerList></ext></extLst></worksheet>').encode()
     drawing = re.search(r'Target="/?(xl/drawings/drawing\d+\.xml)"', text(rels)).group(1)
@@ -488,9 +510,6 @@ def table_xlsx(t, now: dt.datetime) -> bytes:
         _page(ws, t, "")
         data = wb.create_sheet(tx["data"])
         names, out = _pivot_data(data, t, rows, plan)
-        # the pivot's columns move with the slicers, so the bars find the percent cells by their number format
-        a = f"A{PIVOT_ROW}"
-        _bars(ws, f"A{PIVOT_ROW}:{col_letter(60)}{PIVOT_ROW + len(out) + 60}", a, f'LEFT(CELL("format",{a}),1)="P"')
         data.sheet_state = "veryHidden"  # the rows behind the table can't be shown from Excel
         _lock(wb, [ws, data], pivot=True)
         buf = io.BytesIO()
