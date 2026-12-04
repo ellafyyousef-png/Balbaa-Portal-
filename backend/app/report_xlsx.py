@@ -361,7 +361,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list], use_ca
         'Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>').encode()
 
     # slicers: every text field, the line last
-    slicer_fields = list(range(n_text)) if use_slicers else []
+    slicer_fields = (list(range(n_text)) if use_slicers is True else list(use_slicers or []))
     defined, caches, anchors, wb_rels = "", [], "", text("xl/_rels/workbook.xml.rels")
     width = 3 if len(slicer_fields) <= 3 else 2
     for k, j in enumerate(slicer_fields, 1):
@@ -379,7 +379,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list], use_ca
         anchors += (
             f'<twoCellAnchor editAs="oneCell"><from><col>{c0}</col><colOff>38100</colOff><row>6</row><rowOff>0</rowOff></from>'
             f'<to><col>{c0 + width}</col><colOff>0</colOff><row>{PIVOT_ROW - 2}</row><rowOff>0</rowOff></to>'
-            f'<mc:AlternateContent xmlns:mc="{MC}"><mc:Choice xmlns:sle15="http://schemas.microsoft.com/office/drawing/2012/slicer" Requires="sle15">'
+            f'<mc:AlternateContent xmlns:mc="{MC}"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">'
             f'<graphicFrame macro=""><nvGraphicFramePr><cNvPr id="{1000 + k}" name={quoteattr(names[j])}/><cNvGraphicFramePr/></nvGraphicFramePr>'
             f'<xfrm><a:off xmlns:a="{A}" x="0" y="0"/><a:ext xmlns:a="{A}" cx="0" cy="0"/></xfrm><a:graphic xmlns:a="{A}">'
             f'<a:graphicData uri="http://schemas.microsoft.com/office/drawing/2010/slicer"><sle:slicer xmlns:sle="http://schemas.microsoft.com/office/'
