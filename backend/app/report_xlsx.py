@@ -12,7 +12,9 @@ from xml.sax.saxutils import escape, quoteattr
 
 from openpyxl import Workbook
 from openpyxl.drawing.image import Image
-from openpyxl.formatting.rule import FormulaRule
+from openpyxl.formatting.rule import DataBarRule, FormulaRule
+from openpyxl.workbook.protection import WorkbookProtection
+import secrets
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as col_letter
 from openpyxl.worksheet.properties import PageSetupProperties
@@ -109,6 +111,24 @@ def _ratio(t, i: int, cell) -> str | None:
     return f'=IFERROR({cell(r.num)}/{cell(r.den)}{"-1" if r.change else ""},"")'
 
 
+BAR_RED, BAR_AMBER, BAR_GREEN = "E0524A", "F2B830", "4BA75D"
+
+
+def _bars(ws, rng: str, a: str, is_pct: str) -> None:
+    """Achievement data bars (owner, 2026-12-04): red below 90%, amber from 90% to 95%, green above 95%.
+    Excel gives one colour per data bar rule, so three bar rules are chained with "stop if true" rules between them:
+    a cell stops after the colour it should show, and of the bars it reached Excel draws the last one."""
+    stop = lambda f: ws.conditional_formatting.add(rng, FormulaRule(formula=[f], stopIfTrue=True))
+    bar = lambda c: ws.conditional_formatting.add(rng, DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1,
+                                                                    color=c, showValue=True))
+    stop(f"NOT(AND(ISNUMBER({a}),{is_pct}))")
+    bar(BAR_RED)
+    stop(f"{a}<0.9")
+    bar(BAR_AMBER)
+    stop(f"{a}<=0.95")
+    bar(BAR_GREEN)
+
+
 def _colours(ws, t, first: int, last: int) -> None:
     for i, k in enumerate(t.kinds):
         if k != "pct" or last < first:
@@ -116,10 +136,10 @@ def _colours(ws, t, first: int, last: int) -> None:
         c = col_letter(i + 1)
         rng, a = f"{c}{first}:{c}{last}", f"{c}{first}"
         r = t.ratios[i] if i < len(t.ratios) else None
-        rules = ((f"AND(ISNUMBER({a}),{a}>=0)", "2E7D3E", "E7F3E9"), (f"AND(ISNUMBER({a}),{a}<0)", "B42318", "FBE9E7")) if r and r.change else (
-            (f"AND(ISNUMBER({a}),{a}>=1)", "2E7D3E", "E7F3E9"),
-            (f"AND(ISNUMBER({a}),{a}>=0.9,{a}<1)", "8A6100", "FFF4D6"),
-            (f"AND(ISNUMBER({a}),{a}<0.9)", "B42318", "FBE9E7"))
+        if not (r and r.change):
+            _bars(ws, rng, a, "TRUE")
+            continue
+        rules = ((f"AND(ISNUMBER({a}),{a}>=0)", "2E7D3E", "E7F3E9"), (f"AND(ISNUMBER({a}),{a}<0)", "B42318", "FBE9E7"))
         for f, fg, bg in rules:
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f], fill=_fill(bg), font=Font(color=fg, bold=True)))
 
@@ -378,7 +398,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
             f'<twoCellAnchor editAs="oneCell"><from><col>{c0}</col><colOff>38100</colOff><row>6</row><rowOff>0</rowOff></from>'
             f'<to><col>{c0 + width}</col><colOff>0</colOff><row>{PIVOT_ROW - 2}</row><rowOff>0</rowOff></to>'
             f'<mc:AlternateContent xmlns:mc="{MC}"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">'
-            f'<graphicFrame macro=""><nvGraphicFramePr><cNvPr id="{1000 + k}" name={quoteattr(names[j])}/><cNvGraphicFramePr/></nvGraphicFramePr>'
+            f'<graphicFrame macro="" fLocksWithSheet="0"><nvGraphicFramePr><cNvPr id="{1000 + k}" name={quoteattr(names[j])}/><cNvGraphicFramePr/></nvGraphicFramePr>'
             f'<xfrm><a:off xmlns:a="{A}" x="0" y="0"/><a:ext xmlns:a="{A}" cx="0" cy="0"/></xfrm><a:graphic xmlns:a="{A}">'
             f'<a:graphicData uri="http://schemas.microsoft.com/office/drawing/2010/slicer"><sle:slicer xmlns:sle="http://schemas.microsoft.com/office/'
             f'drawing/2010/slicer" name={quoteattr(names[j])}/></a:graphicData></a:graphic></graphicFrame></mc:Choice><mc:Fallback>'
@@ -432,6 +452,25 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
     return buf.getvalue()
 
 
+def _lock(wb, sheets, pivot: bool = False) -> None:
+    """View only (owner, 2026-12-04): every sheet protected and formulas hidden, the workbook's sheets can't be
+    added, shown or renamed, and the password is random and thrown away, so nobody can switch it off from Excel.
+    On the PivotTable sheet the table and its slicers still work."""
+    pw = secrets.token_urlsafe(18)
+    for ws in sheets:
+        for row in ws.iter_rows():
+            for c in row:
+                if isinstance(c.value, str) and c.value.startswith("="):
+                    c.protection = c.protection.copy(hidden=True)
+        p = ws.protection
+        p.sheet, p.selectLockedCells, p.selectUnlockedCells = True, False, False
+        if pivot:
+            p.pivotTables = False  # allowed: filter, fold and use the slicers
+        p.set_password(pw)
+    wb.security = WorkbookProtection(lockStructure=True)
+    wb.security.set_workbook_password(pw)
+
+
 def table_xlsx(t, now: dt.datetime) -> bytes:
     tx = TEXT[t.rtl]
     rows = [list(r) + [None] * (len(t.columns) - len(r)) for r in t.rows]
@@ -447,7 +486,13 @@ def table_xlsx(t, now: dt.datetime) -> bytes:
         for r in range(7, PIVOT_ROW - 1):
             ws.row_dimensions[r].height = 18
         _page(ws, t, "")
-        names, out = _pivot_data(wb.create_sheet(tx["data"]), t, rows, plan)
+        data = wb.create_sheet(tx["data"])
+        names, out = _pivot_data(data, t, rows, plan)
+        # the pivot's columns move with the slicers, so the bars find the percent cells by their number format
+        a = f"A{PIVOT_ROW}"
+        _bars(ws, f"A{PIVOT_ROW}:{col_letter(60)}{PIVOT_ROW + len(out) + 60}", a, f'LEFT(CELL("format",{a}),1)="P"')
+        data.sheet_state = "veryHidden"  # the rows behind the table can't be shown from Excel
+        _lock(wb, [ws, data], pivot=True)
         buf = io.BytesIO()
         wb.save(buf)
         return _pivot_parts(buf.getvalue(), t, plan, names, out)
@@ -458,6 +503,7 @@ def table_xlsx(t, now: dt.datetime) -> bytes:
     _widths(ws, t, t.columns, rows)
     ws.freeze_panes = ws.cell(FIRST, 2)
     _page(ws, t, f"{FIRST - 2}:{FIRST - 1}")
+    _lock(wb, [ws])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
