@@ -13,8 +13,6 @@ from xml.sax.saxutils import escape, quoteattr
 from openpyxl import Workbook
 from openpyxl.drawing.image import Image
 from openpyxl.formatting.rule import DataBarRule, FormulaRule
-from openpyxl.workbook.protection import WorkbookProtection
-import secrets
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as col_letter
 from openpyxl.worksheet.properties import PageSetupProperties
@@ -417,7 +415,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
             f'<twoCellAnchor editAs="oneCell"><from><col>{c0}</col><colOff>38100</colOff><row>6</row><rowOff>0</rowOff></from>'
             f'<to><col>{c0 + width}</col><colOff>0</colOff><row>{PIVOT_ROW - 2}</row><rowOff>0</rowOff></to>'
             f'<mc:AlternateContent xmlns:mc="{MC}"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">'
-            f'<graphicFrame macro="" fLocksWithSheet="0"><nvGraphicFramePr><cNvPr id="{1000 + k}" name={quoteattr(names[j])}/><cNvGraphicFramePr/></nvGraphicFramePr>'
+            f'<graphicFrame macro=""><nvGraphicFramePr><cNvPr id="{1000 + k}" name={quoteattr(names[j])}/><cNvGraphicFramePr/></nvGraphicFramePr>'
             f'<xfrm><a:off xmlns:a="{A}" x="0" y="0"/><a:ext xmlns:a="{A}" cx="0" cy="0"/></xfrm><a:graphic xmlns:a="{A}">'
             f'<a:graphicData uri="http://schemas.microsoft.com/office/drawing/2010/slicer"><sle:slicer xmlns:sle="http://schemas.microsoft.com/office/'
             f'drawing/2010/slicer" name={quoteattr(names[j])}/></a:graphicData></a:graphic></graphicFrame></mc:Choice><mc:Fallback>'
@@ -474,25 +472,6 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
     return buf.getvalue()
 
 
-def _lock(wb, sheets, pivot: bool = False) -> None:
-    """View only (owner, 2026-12-04): every sheet protected and formulas hidden, the workbook's sheets can't be
-    added, shown or renamed, and the password is random and thrown away, so nobody can switch it off from Excel.
-    On the PivotTable sheet the table and its slicers still work."""
-    pw = secrets.token_urlsafe(18)
-    for ws in sheets:
-        for row in ws.iter_rows():
-            for c in row:
-                if isinstance(c.value, str) and c.value.startswith("="):
-                    c.protection = c.protection.copy(hidden=True)
-        p = ws.protection
-        p.sheet, p.selectLockedCells, p.selectUnlockedCells = True, False, False
-        if pivot:
-            p.pivotTables = False  # allowed: filter, fold and use the slicers
-        p.set_password(pw)
-    wb.security = WorkbookProtection(lockStructure=True)
-    wb.security.set_workbook_password(pw)
-
-
 def table_xlsx(t, now: dt.datetime) -> bytes:
     tx = TEXT[t.rtl]
     rows = [list(r) + [None] * (len(t.columns) - len(r)) for r in t.rows]
@@ -512,8 +491,6 @@ def table_xlsx(t, now: dt.datetime) -> bytes:
         _page(ws, t, "")
         data = wb.create_sheet(tx["data"])
         names, out = _pivot_data(data, t, rows, plan)
-        data.sheet_state = "veryHidden"  # the rows behind the table can't be shown from Excel
-        _lock(wb, [ws, data], pivot=True)
         buf = io.BytesIO()
         wb.save(buf)
         return _pivot_parts(buf.getvalue(), t, plan, names, out)
@@ -524,7 +501,6 @@ def table_xlsx(t, now: dt.datetime) -> bytes:
     _widths(ws, t, t.columns, rows)
     ws.freeze_panes = ws.cell(FIRST, 2)
     _page(ws, t, f"{FIRST - 2}:{FIRST - 1}")
-    _lock(wb, [ws])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
