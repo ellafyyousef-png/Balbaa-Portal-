@@ -280,6 +280,8 @@ export type ReportTable = {
   file_name: string; title: string; subtitle: string; rtl: boolean; groups: { label: string; span: number }[];
   columns: string[]; kinds: ("text" | "num" | "pct")[]; rows: (string | number | null)[][]; total_last: boolean; custom?: boolean;
   schedule?: { report: ScheduledReport; run: string };
+  // Excel only: columns that group the rows (sector, then area) and, per column, the ratio behind a percent column.
+  group_by?: number[]; ratios?: ({ num: number; den: number; change?: boolean } | null)[];
 };
 // Scheduled reports: nothing is sent; a due run is made into "Recent files" when the Reports screen opens.
 export type ScheduledReport = "month" | "quarter";

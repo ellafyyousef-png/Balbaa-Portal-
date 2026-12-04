@@ -1,7 +1,6 @@
 """Reports screen: turns a table the screen already built (from /sales/overview, in the viewer's language and
 scope) into an Excel or PDF file. The numbers come from the same endpoint as the dashboards, so a report never
 disagrees with what the screen shows."""
-import io
 from typing import Literal
 
 import datetime as dt
@@ -10,10 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
@@ -21,11 +17,11 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import ReportFile, ReportSchedule, User
 from app.report_pdf import table_pdf
+from app.report_xlsx import table_xlsx
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 TYPES = {".xlsx": XLSX, ".pdf": "application/pdf"}
-HEAD = PatternFill("solid", fgColor="F1F0F5")
 
 
 class Group(BaseModel):
@@ -36,6 +32,13 @@ class Group(BaseModel):
 class Run(BaseModel):
     report: Literal["month", "quarter"]
     run: dt.date
+
+
+class Ratio(BaseModel):
+    """How a percent column is worked out on total rows: num / den, or num / den - 1 for a change."""
+    num: int = Field(ge=0)
+    den: int = Field(ge=0)
+    change: bool = False
 
 
 class Table(BaseModel):
@@ -50,6 +53,18 @@ class Table(BaseModel):
     total_last: bool = False  # the last row is a totals row (bold)
     custom: bool = False  # made with "Build a report" (shown as "Custom report" in recent files)
     schedule: Run | None = None  # made by a schedule: that run is marked done
+    # Excel only: columns that group the rows (e.g. sector, then area) for subtotals and slicers, and per column
+    # the ratio behind each percent column so total rows can recompute it.
+    group_by: list[int] = Field([], max_length=3)
+    ratios: list[Ratio | None] = []
+
+    @model_validator(mode="after")
+    def _indexes(self):
+        n = len(self.columns)
+        if len(self.kinds) != n or any(i >= n or self.kinds[i] != "text" for i in self.group_by) or \
+                any(r and (r.num >= n or r.den >= n) for r in self.ratios):
+            raise ValueError("kinds, group_by and ratios must point at the table's columns")
+        return self
 
 
 
@@ -63,44 +78,8 @@ def to_xlsx(t: Table, db: Session = Depends(get_db), user: User = Depends(get_cu
         if sch is None or (sch.last_run is not None and sch.last_run >= t.schedule.run) or t.schedule.run > _today():
             raise HTTPException(status.HTTP_409_CONFLICT, "This run is already made")  # e.g. a second open tab
         sch.last_run = t.schedule.run
-    wb = Workbook()
-    ws = wb.active
-    ws.title = t.title[:31] or "Report"
-    ws.sheet_view.rightToLeft = t.rtl
-    ws.append([t.title])
-    ws["A1"].font = Font(bold=True, size=14)
-    ws.append([t.subtitle])
-    row = 4  # row 3 stays empty
-    if t.groups:
-        col = 1
-        for g in t.groups:
-            ws.cell(row, col, g.label).font = Font(bold=True)
-            ws.cell(row, col).alignment = Alignment(horizontal="center")
-            ws.cell(row, col).fill = HEAD
-            if g.span > 1:
-                ws.merge_cells(start_row=row, start_column=col, end_row=row, end_column=col + g.span - 1)
-            col += g.span
-        row += 1
-    head_row = row
-    for i, v in enumerate(t.columns, start=1):
-        c = ws.cell(head_row, i, v)
-        c.font, c.fill = Font(bold=True), HEAD
-    for r in t.rows:
-        ws.append([v / 100 if k == "pct" and isinstance(v, (int, float)) else v for v, k in zip(r, t.kinds)])
-    for i, k in enumerate(t.kinds, start=1):
-        fmt = "0%" if k == "pct" else "#,##0" if k == "num" else None
-        if fmt:
-            for (c,) in ws.iter_rows(min_row=head_row + 1, min_col=i, max_col=i):
-                c.number_format = fmt
-        width = max([len(str(t.columns[i - 1]))] + [len(str(r[i - 1])) for r in t.rows[:200] if i - 1 < len(r) and r[i - 1] is not None])
-        ws.column_dimensions[get_column_letter(i)].width = min(max(width + 2, 10), 40)
-    if t.total_last and t.rows:
-        for c in ws[ws.max_row]:
-            c.font = Font(bold=True)
-    ws.freeze_panes = ws.cell(head_row + 1, 2)
-    buf = io.BytesIO()
-    wb.save(buf)
-    return _keep(db, user, t, ".xlsx", buf.getvalue())
+    data = table_xlsx(t, dt.datetime.now(CAIRO))
+    return _keep(db, user, t, ".xlsx", data)
 
 
 @router.post("/pdf")

@@ -140,6 +140,11 @@ export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: {
       if (mode === "day") return [l.sales, d, pctOf(l.sales, d)];
       return [l.sales, l.target, d, pctOf(l.sales, d), pctOf(l.sales, l.target)];
     };
+    // Which columns each percent is worked out from, so the Excel file's total rows can recompute it.
+    const ratioOf = (o: number, i: number) =>
+      mode === "cmp" ? (i === 2 ? { num: o, den: o + 1, change: true } : null)
+      : mode === "day" ? (i === 2 ? { num: o, den: o + 1 } : null)
+      : i === 3 ? { num: o, den: o + 2 } : i === 4 ? { num: o, den: o + 1 } : null;
     const body = list.map((b) => [b.name, b.area, b.sector, ...lines.flatMap((ln) => cell(b.lines[ln]))]);
     const sum = (ln: LineKey) => {
       const ts = list.map((b) => b.lines[ln].target).filter((v): v is number => v !== null);
@@ -152,6 +157,7 @@ export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: {
       columns: [x.branch, x.area, x.sector, ...lines.flatMap(() => per)],
       kinds: ["text", "text", "text", ...lines.flatMap(() => per.map((_, i) => (pcts.includes(i) ? "pct" : "num") as "num" | "pct"))],
       rows: [...body, [x.total, "", "", ...lines.flatMap((ln) => cell(sum(ln)))]], total_last: true,
+      group_by: [2, 1], ratios: [null, null, null, ...lines.flatMap((_, li) => per.map((_, i) => ratioOf(3 + li * per.length, i)))],
     };
   };
   const table = (k: Key) => makeTable(src(k), k === "compare" ? "cmp" : "ach", LINES, t.reports[k].name, fileName(k));
