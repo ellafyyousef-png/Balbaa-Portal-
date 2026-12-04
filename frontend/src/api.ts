@@ -186,7 +186,7 @@ export const deleteAccount = (code: string) => request<void>(`/admin/accounts/${
 export type StructBranch = { id: number; code: string | null; name: string; target: number | null; has_sales: boolean; manager: string | null; move: { start: string | null; from: number } | null };
 export type StructureResult = {
   month: string; months: string[];
-  sectors: { id: number; name: string; areas: { id: number; name: string; branches: StructBranch[] }[] }[];
+  sectors: { id: number; name: string; areas: { id: number; name: string; manager: string | null; branches: StructBranch[] }[] }[];
   unlisted: {
     name: string; rows: number | null; net: number | null; last_date: string | null; last_file: string;
     hint: { kind: "second" | "typo"; branch: string } | null;

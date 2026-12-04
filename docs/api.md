@@ -109,7 +109,7 @@ An admin can't remove their own admin role, switch themselves off or delete them
 
 ## Admin › Branches tab: `/admin/structure` (admin only)
 - `GET /admin/structure?month=YYYY-MM` → `months` (the 3 months up to the newest sales day), `month`, `sectors`
-  (→ `areas` → `branches`: `id`, `code`, `name`, `target` = month total-line target or null, `has_sales`,
+  (→ `areas`: `id`, `name`, `manager` = the active area manager's name or null → `branches`: `id`, `code`, `name`, `target` = month total-line target or null, `has_sales`,
   `manager` = the active branch manager's name or null), and
   `unlisted`: names the sales importer couldn't match (`name`, `files`, `last_file`, `last_date`), minus names that are branches now.
 - `POST /admin/structure/branches` `{code, name, area_id}` → 201. 409 if the code or name is used.

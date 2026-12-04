@@ -47,9 +47,11 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
   const all = data.sectors.flatMap((s) => s.areas.flatMap((a) => a.branches.map((b) => ({ ...b, area: a, sector: s }))));
   const noT = all.filter((b) => b.target === null).length;
   const noS = all.filter((b) => !b.has_sales).length;
+  // Areas are known by their manager (owner, 2026-12-04); the stored area name is the fallback.
+  const areaTitle = (a: { name: string; manager: string | null }) => t.areaOf(a.manager ?? a.name);
   const areaLabel = (id: number) => {
     const s = data.sectors.find((x) => x.areas.some((a) => a.id === id))!;
-    return s.name + " · " + t.areaOf(s.areas.find((a) => a.id === id)!.name);
+    return s.name + " · " + areaTitle(s.areas.find((a) => a.id === id)!);
   };
   const monthName = (m: string) => new Date(m + "-01T00:00:00").toLocaleDateString(ar ? "ar-EG" : "en-GB", { month: "long", numberingSystem: "latn" } as Intl.DateTimeFormatOptions);
   const tiles: [number, string][] = [[all.length, "#16161A"], [data.unlisted.length, data.unlisted.length ? "#B42318" : "#2F7D43"], [noT, noT ? "#B42318" : "#2F7D43"], [noS, "#8A5300"]];
@@ -94,7 +96,7 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
             set({ sector: e.target.value, area: s?.areas[0] ? String(s.areas[0].id) : "" });
           }}>{data.sectors.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label className="us-f">{t.fArea}<select value={m.area} disabled={editing} onChange={(e) => set({ area: e.target.value })}>
-            {(sector?.areas ?? []).map((a) => <option key={a.id} value={a.id}>{t.areaOf(a.name)}</option>)}</select></label>
+            {(sector?.areas ?? []).map((a) => <option key={a.id} value={a.id}>{areaTitle(a)}</option>)}</select></label>
         </div>
         {editing && <span className="us-hint">{t.useMove}</span>}
         <Foot cancel={t.cancel} onCancel={() => setModal(null)} busy={busy}>{editing ? t.save : t.addW}</Foot>
@@ -108,7 +110,7 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
     const m = modal;
     const b = all.find((x) => x.id === m.id)!;
     const from = areaLabel(b.area.id);
-    const opts = data.sectors.flatMap((s) => s.areas.filter((a) => a.id !== b.area.id).map((a) => ({ v: String(a.id), label: s.name + " · " + t.areaOf(a.name) })));
+    const opts = data.sectors.flatMap((s) => s.areas.filter((a) => a.id !== b.area.id).map((a) => ({ v: String(a.id), label: s.name + " · " + areaTitle(a) })));
     const to = opts.find((o) => o.v === m.to)?.label ?? "";
     const fromMode = m.mode === "from";
     const dateTxt = m.date ? dayMonthYear(lang, day(m.date)) : "…";
@@ -221,7 +223,7 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
               return (
                 <section key={a.id} className="br-card">
                   <div className="br-card-h">
-                    <span className="br-card-t"><b>{t.areaOf(a.name)}</b><span>{s.name} · {t.branchCount(a.branches.length)}</span></span>
+                    <span className="br-card-t"><b>{areaTitle(a)}</b><span>{s.name} · {t.branchCount(a.branches.length)}</span></span>
                     {a.branches.length > 0 && <span className={"br-flag " + (bad ? "p-bad" : "p-good")}>{bad ? t.reviewN(bad) : t.allGood}</span>}
                   </div>
                   {!list.length && <p className="br-none">{t.noBranches}</p>}
