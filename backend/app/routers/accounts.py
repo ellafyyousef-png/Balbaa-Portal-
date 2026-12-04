@@ -2,12 +2,12 @@
 The users sheet upload (admin.py) stays the bulk path; this is the one-at-a-time path."""
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.importers import MIN_PASSWORD, SCOPE_LEVEL
-from app.models import AdminLog, Area, Branch, Decision, Role, SalesImport, Sector, User
+from app.models import AdminLog, Area, Branch, Decision, ReportFile, ReportSchedule, Role, SalesImport, Sector, User
 from app.audit import log
 from app.routers.admin import require_admin
 from app.security import create_access_token, hash_password
@@ -149,6 +149,8 @@ def delete_account(code: str, db: Session = Depends(get_db), admin: User = Depen
     # Upload history keeps the file, just not who uploaded it.
     db.execute(update(SalesImport).where(SalesImport.imported_by_id == u.id).values(imported_by_id=None))
     db.execute(update(AdminLog).where(AdminLog.actor_id == u.id).values(actor_id=None))
+    db.execute(delete(ReportSchedule).where(ReportSchedule.user_id == u.id))
+    db.execute(delete(ReportFile).where(ReportFile.user_id == u.id))
     name = u.name
     db.delete(u)
     db.commit()

@@ -1,6 +1,6 @@
 // Reports screen copy, from the owner's design (Reports2.dc.html). Only the ready-made reports the data can
 // already fill are listed (owner, 2026-12-03: target achievement and month comparison first), with the builder
-// and the recent files. Scheduled sending and PDF need a way to send and a PDF writer, so they come later.
+// and the recent files. Scheduling sends nothing (owner, 2026-12-04): a scheduled report is made into the recent files.
 const en = {
   title: "Reports",
   libL: "REPORT LIBRARY", libT: "Ready-made reports", catL: "Category", cats: ["All", "Monthly", "Comparison"],
@@ -28,6 +28,11 @@ const en = {
   arcL: "RECENT FILES", arcT: "Created and downloaded", searchL: "Search", searchPh: "Report name", noFiles: "No files match.",
   noFilesYet: "Files you create or download appear here.", dlL: (n: string) => `Download ${n}`, today: "Today", yesterday: "Yesterday",
   kb: (n: string) => `${n} KB`,
+  freq: { month: "1st of each month", quarter: "Weekly · Sunday", compare: "On demand" },
+  schedOn: "Made automatically", schedOff: "Not scheduled", schedOnSub: (nx: string) => `Saved to recent files · next ${nx}`,
+  schedOffSub: "Turn on to make it on its own", schedToast: (n: string, on: boolean) => n + (on ? " will be made automatically" : " won’t be made automatically"),
+  schedFailed: "Couldn’t save the schedule. Try again.", schedMade: (f: string) => `Scheduled report ready: ${f}`,
+  schedTileL: "SCHEDULED", schedSub: (n: number) => `of ${n} reports`,
 };
 
 const ar: typeof en = {
@@ -57,6 +62,11 @@ const ar: typeof en = {
   arcL: "أحدث الملفات", arcT: "المنشأة والمنزّلة", searchL: "بحث", searchPh: "اسم التقرير", noFiles: "لا توجد ملفات مطابقة.",
   noFilesYet: "الملفات التي تنشئها أو تنزّلها تظهر هنا.", dlL: (n) => `تنزيل ${n}`, today: "اليوم", yesterday: "أمس",
   kb: (n) => `${n} ك.ب`,
+  freq: { month: "أول كل شهر", quarter: "أسبوعياً · الأحد", compare: "عند الطلب" },
+  schedOn: "يُنشأ تلقائياً", schedOff: "غير مجدول", schedOnSub: (nx) => `يُحفظ في أحدث الملفات · القادم ${nx}`,
+  schedOffSub: "فعّله ليُنشأ تلقائياً", schedToast: (n, on) => n + (on ? " سيُنشأ تلقائياً" : " لن يُنشأ تلقائياً"),
+  schedFailed: "تعذّر حفظ الجدولة. حاول مرة أخرى.", schedMade: (f) => `التقرير المجدول جاهز: ${f}`,
+  schedTileL: "مجدولة", schedSub: (n) => (n === 2 ? "من تقريرين" : `من ${n} تقارير`),
 };
 
 export const reportsText = (lang: "ar" | "en") => (lang === "ar" ? ar : en);

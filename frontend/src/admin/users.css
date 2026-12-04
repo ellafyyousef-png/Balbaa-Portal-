@@ -237,6 +237,12 @@
 .rp-tile > span:first-child { font-size: 16px; letter-spacing: .04em; font-weight: 600; }
 .rp-tile b { font-size: 40px; font-weight: 400; letter-spacing: -0.03em; line-height: 1; color: #16161A; }
 .rp-tile > span:last-child { font-size: 12px; }
+.rp-stile { background: linear-gradient(165deg,#E4F4E6,#CDEAD2); color: #1F4D2A; }
+.rp-sch { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #F8F7FB; font-size: 12px; cursor: pointer; }
+.rp-sch > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.rp-sch b { font-weight: 500; font-size: 13px; }
+.rp-sch > span:first-child > span { color: #6E6E7A; }
+.rp-sch .us-switch { flex: none; }
 .rp-arc { flex: 1 1 340px; padding: 22px 24px; gap: 12px; }
 .rp-search { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #6E6E7A; }
 .rp-search input { height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D9D8E0; border-radius: 10px; font-size: 13px; color: #16161A; }
