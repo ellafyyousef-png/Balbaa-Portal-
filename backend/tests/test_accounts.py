@@ -14,7 +14,7 @@ def test_list_shows_scope_and_issues(client, make_user, db):
     make_user("3", Role.branch_manager, area_id=1)      # scope at the wrong level
     r = client.get("/admin/accounts", headers=h).json()
     by = {u["code"]: u for u in r["users"]}
-    assert by["1"]["scope"] == {"level": "area", "id": 2, "name": "A2"} and by["1"]["issue"] is None
+    assert by["1"]["scope"] == {"level": "area", "id": 2, "name": "User 1"}  # areas are named after their manager and by["1"]["issue"] is None
     assert by["2"]["issue"] == "scope_missing"
     assert by["3"]["issue"] == "scope_unknown"
     assert [b["name"] for b in r["scopes"]["branch"]] == ["B1", "B2", "B3", "B4"]

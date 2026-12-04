@@ -47,7 +47,7 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
   const all = data.sectors.flatMap((s) => s.areas.flatMap((a) => a.branches.map((b) => ({ ...b, area: a, sector: s }))));
   const noT = all.filter((b) => b.target === null).length;
   const noS = all.filter((b) => !b.has_sales).length;
-  // Areas are known by their manager (owner, 2026-12-04); the stored area name is the fallback.
+  // Areas are known by their manager everywhere (owner, 2026-12-04); the stored area name is the fallback.
   const areaTitle = (a: { name: string; manager: string | null }) => t.areaOf(a.manager ?? a.name);
   const areaLabel = (id: number) => {
     const s = data.sectors.find((x) => x.areas.some((a) => a.id === id))!;

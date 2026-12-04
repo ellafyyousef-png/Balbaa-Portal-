@@ -15,6 +15,7 @@ from app.area_history import timelines
 from app.models import AdminLog, Area, Branch, BranchMove, SalesImport, SalesLine, Role, Sector, Target, UnlistedSalesDay, User
 from app.normalize import name_key
 from app.audit import log
+from app.area_names import area_labels
 from app.routers.admin import require_admin
 
 router = APIRouter(prefix="/admin/structure", tags=["admin"])
@@ -41,16 +42,13 @@ def structure(month: str | None = None, db: Session = Depends(get_db), _: User =
     for bid, name in db.execute(select(User.branch_id, User.name).where(
             User.role == Role.branch_manager, User.is_active.is_(True), User.branch_id.is_not(None)).order_by(User.id)):
         managers.setdefault(bid, name)
-    area_mgr: dict[int, str] = {}
-    for aid, name in db.execute(select(User.area_id, User.name).where(
-            User.role == Role.area_manager, User.is_active.is_(True), User.area_id.is_not(None)).order_by(User.id)):
-        area_mgr.setdefault(aid, name)
+    labels = area_labels(db)
     moves = {m.branch_id: m for m in db.scalars(select(BranchMove).order_by(BranchMove.id))}  # latest per branch
     sectors = []
     for s in db.scalars(select(Sector).order_by(Sector.name)):
         areas = []
         for a in sorted(s.areas, key=lambda x: x.name):
-            areas.append({"id": a.id, "name": a.name, "manager": area_mgr.get(a.id), "branches": [
+            areas.append({"id": a.id, "name": a.name, "manager": labels[a.id] if labels[a.id] != a.name else None, "branches": [
                 {"id": b.id, "code": b.code, "name": b.name,
                  "target": float(targets[b.id]) if b.id in targets else None, "has_sales": b.id in with_sales,
                  "manager": managers.get(b.id),
@@ -221,6 +219,7 @@ def targets(period: str | None = None, db: Session = Depends(get_db), _: User = 
     keys = [period, *qmonths] if is_q else [period]
 
     tg = {(t.branch_id, t.period, t.line): float(t.value) for t in db.scalars(select(Target).where(Target.period.in_(keys)))}
+    labels = area_labels(db)
     rows = []
     for b in db.scalars(select(Branch).order_by(Branch.name)):
         cells = {}
@@ -232,7 +231,7 @@ def targets(period: str | None = None, db: Session = Depends(get_db), _: User = 
                 cells[ln] = {"value": sum(tg[(b.id, m, ln)] for m in qmonths), "source": "months"}
             else:
                 cells[ln] = {"value": None, "source": "missing"}
-        rows.append({"id": b.id, "name": b.name, "area": b.area.name, "sector_id": b.area.sector_id, "lines": cells})
+        rows.append({"id": b.id, "name": b.name, "area": labels[b.area_id], "sector_id": b.area.sector_id, "lines": cells})
     sectors = [{"id": s.id, "name": s.name} for s in db.scalars(select(Sector).order_by(Sector.name))]
     return {"period": period, "periods": periods, "sectors": sectors, "rows": rows}
 

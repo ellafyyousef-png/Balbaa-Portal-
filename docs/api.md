@@ -107,6 +107,9 @@ cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برف�
 - `DELETE /admin/accounts/{code}` → 204. Upload history keeps the file with no uploader. 409 if the user has recorded decisions (switch them off instead).
 An admin can't remove their own admin role, switch themselves off or delete themselves (422).
 
+Area names: every response shows an area by its active area manager's name (`app/area_names.py`), and the stored
+area name only when the area has no manager. Uploaded sheets still match areas by the stored name.
+
 ## Admin › Branches tab: `/admin/structure` (admin only)
 - `GET /admin/structure?month=YYYY-MM` → `months` (the 3 months up to the newest sales day), `month`, `sectors`
   (→ `areas`: `id`, `name`, `manager` = the active area manager's name or null → `branches`: `id`, `code`, `name`, `target` = month total-line target or null, `has_sales`,
