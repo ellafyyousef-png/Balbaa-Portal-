@@ -279,7 +279,15 @@ export async function downloadTemplate(kind: string, fileName: string) {
 export type ReportTable = {
   file_name: string; title: string; subtitle: string; rtl: boolean; groups: { label: string; span: number }[];
   columns: string[]; kinds: ("text" | "num" | "pct")[]; rows: (string | number | null)[][]; total_last: boolean; custom?: boolean;
+  schedule?: { report: ScheduledReport; run: string };
 };
+// Scheduled reports: nothing is sent; a due run is made into "Recent files" when the Reports screen opens.
+export type ScheduledReport = "month" | "quarter";
+export type ReportSchedule = { report: ScheduledReport; next: string; due: string | null; through: string | null };
+export type ReportSchedules = { today: string; schedules: ReportSchedule[] };
+export const reportSchedules = () => request<ReportSchedules>("/reports/schedules");
+export const switchSchedule = (report: ScheduledReport, on: boolean) =>
+  request<ReportSchedules>(`/reports/schedules/${report}`, { method: "PUT", body: JSON.stringify({ on }) });
 export type ReportFileRow = { id: number; name: string; title: string; custom: boolean; size: number; created_at: string };
 export const reportFiles = () => request<{ week: number; week_at: string[]; files: ReportFileRow[] }>("/reports/files");
 function saveBlob(blob: Blob, name: string) {
@@ -291,7 +299,7 @@ function saveBlob(blob: Blob, name: string) {
 export async function downloadReportFile(f: ReportFileRow) {
   saveBlob(await fetchFile(`/reports/files/${f.id}`), f.name);
 }
-export async function downloadReport(table: ReportTable) {
+export async function downloadReport(table: ReportTable, save = true) {
   const token = getToken();
   let res: Response;
   try {
@@ -301,7 +309,7 @@ export async function downloadReport(table: ReportTable) {
     throw new ApiError(0);
   }
   if (!res.ok) throw new ApiError(res.status);
-  saveBlob(await res.blob(), table.file_name + ".xlsx");
+  if (save) saveBlob(await res.blob(), table.file_name + ".xlsx");
 }
 
 export async function sampleSalesFile(): Promise<File> {

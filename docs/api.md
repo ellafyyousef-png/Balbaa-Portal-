@@ -183,3 +183,10 @@ The beauty screen. Lines: `cosmetics`, `must` (pieces) and `tsf` (Threesixfive, 
   rtl, groups: [{label, span}], columns: [..], kinds: ["text"|"num"|"pct"], rows: [[..]], total_last}`. The
   screen builds the table from `GET /sales/overview` in the viewer's language and scope, so a report matches the
   dashboards; `pct` values are percents (87.5 = 87.5%). Returns the .xlsx with the name in `filename*`.
+- Scheduled reports (nothing is sent anywhere; the file lands in the user's recent files):
+  - `GET /reports/schedules` → `{today, schedules: [{report: "month"|"quarter", next, due, through}]}`. `month` runs
+    on the 1st for the month just ended; `quarter` runs each Sunday, quarter to Saturday. Days are Cairo days.
+    `due` is the run date when a file is owed (only the newest missed run), `through` the last day it covers.
+  - `PUT /reports/schedules/{report}` body `{on: bool}` → same shape. A schedule turned on mid-period starts at the next run.
+  - The Reports screen makes each due run: `GET /sales/overview?period=..&through={through}`, then `POST /reports/xlsx`
+    with `schedule: {report, run: due}`. A run already made (e.g. from a second tab) or switched off → 409, nothing saved.

@@ -11,6 +11,7 @@ import { LoadingBody } from "../system/System";
 import ManagerView from "../sales/ManagerView";
 import ReportsView from "../admin/ReportsView";
 import { reportsText } from "../admin/reportsText";
+import UserSettings, { SettingsButton } from "../account/UserSettings";
 import "../admin/admin.css";
 import "../sales/sales.css";
 import "./beauty.css";
@@ -491,7 +492,7 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
 // Side menu targets, as in the design (Beauty.dc.html): Overview opens the sales overview limited to the beauty
 // lines (the supervisor's is their own scope), Branches opens its branch list, Reports the reports library.
 // Stock is still to come.
-const OVERVIEW = 0, BEAUTY = 1, BRANCHES = 2, REPORTS = 4;
+const OVERVIEW = 0, BEAUTY = 1, BRANCHES = 2, REPORTS = 4, SETTINGS = -1; // Settings: own page, under the menu
 const LIVE = (i: number) => i !== 3;
 // The beauty lines the server sends these roles (GET /sales/overview).
 const BEAUTY_LINES: LineKey[] = ["cosmetics", "must"];
@@ -500,6 +501,7 @@ const BEAUTY_LINES: LineKey[] = ["cosmetics", "must"];
 export default function BeautyView({ lang, setLang, user, onSignOut }: { lang: Lang; setLang: (l: Lang) => void; user: Me; onSignOut: () => void }) {
   const t = beautyText(lang);
   const ar = lang === "ar";
+  const roleName = t.roleNames[user.role] ?? user.role;
   const [nav, setNav] = useState(BEAUTY);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const timer = useRef<number>();
@@ -524,9 +526,10 @@ export default function BeautyView({ lang, setLang, user, onSignOut }: { lang: L
             ))}
           </nav>
           <div style={{ flex: 1 }} />
+          <SettingsButton lang={lang} on={nav === SETTINGS} onClick={() => setNav(SETTINGS)} />
           <div className="side-me">
             <span className="side-av" aria-hidden="true">{initials(user.name)}</span>
-            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{user.name}</b><span className="side-muted">{t.roleNames[user.role] ?? user.role}</span></div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{user.name}</b><span className="side-muted">{roleName}</span></div>
           </div>
         </aside>
         <main className={"adm-main" + (nav === REPORTS ? "" : " sv")}>{main}</main>
@@ -539,6 +542,7 @@ export default function BeautyView({ lang, setLang, user, onSignOut }: { lang: L
     <ManagerView key={nav} lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} list={nav === BRANCHES}
       onListClose={() => setNav(OVERVIEW)} frame={(main, overlay) => shell(main, <>{overlay}{ownToastEl}</>, ownToast)} />
   );
+  if (nav === SETTINGS) return shell(<UserSettings lang={lang} setLang={setLang} user={user} roleName={roleName} onSignOut={onSignOut} toast={ownToast} />, ownToastEl, ownToast);
   if (nav === REPORTS) return shell(<>
     <header className="adm-head">
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

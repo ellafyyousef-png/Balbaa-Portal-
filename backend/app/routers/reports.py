@@ -15,10 +15,11 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from pydantic import BaseModel, Field
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import ReportFile, User
+from app.models import ReportFile, ReportSchedule, User
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -28,6 +29,11 @@ HEAD = PatternFill("solid", fgColor="F1F0F5")
 class Group(BaseModel):
     label: str = Field(max_length=100)
     span: int = Field(ge=1, le=50)
+
+
+class Run(BaseModel):
+    report: Literal["month", "quarter"]
+    run: dt.date
 
 
 class Table(BaseModel):
@@ -41,6 +47,8 @@ class Table(BaseModel):
     rows: list[list[str | float | None]] = Field(max_length=5000)
     total_last: bool = False  # the last row is a totals row (bold)
     custom: bool = False  # made with "Build a report" (shown as "Custom report" in recent files)
+    schedule: Run | None = None  # made by a schedule: that run is marked done
+
 
 
 KEEP = 100  # files kept per user; older ones are dropped
@@ -48,6 +56,11 @@ KEEP = 100  # files kept per user; older ones are dropped
 
 @router.post("/xlsx")
 def to_xlsx(t: Table, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Response:
+    if t.schedule:
+        sch = _schedule(db, user, t.schedule.report)
+        if sch is None or (sch.last_run is not None and sch.last_run >= t.schedule.run) or t.schedule.run > _today():
+            raise HTTPException(status.HTTP_409_CONFLICT, "This run is already made")  # e.g. a second open tab
+        sch.last_run = t.schedule.run
     wb = Workbook()
     ws = wb.active
     ws.title = t.title[:31] or "Report"
@@ -117,3 +130,58 @@ def get_file(file_id: int, db: Session = Depends(get_db), user: User = Depends(g
     if f is None or f.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such file")
     return _file(f.name, f.content)
+
+
+# ---------- Scheduled reports. Nothing is sent anywhere (owner, 2026-12-04): a due run is made into the user's
+# recent files the next time the Reports screen opens, from the data as it stood on the run's last day, so a
+# late run gives the same file. Only the newest due run is made; older missed ones would hold the same numbers.
+CAIRO = ZoneInfo("Africa/Cairo")
+
+
+def _today() -> dt.date:
+    return dt.datetime.now(CAIRO).date()
+
+
+def _runs(report: str, today: dt.date) -> tuple[dt.date, dt.date]:
+    """(latest run on or before today, the run after it). month: the 1st; quarter: Sunday."""
+    if report == "month":
+        last = today.replace(day=1)
+        return last, (last + dt.timedelta(days=32)).replace(day=1)
+    last = today - dt.timedelta(days=(today.weekday() + 1) % 7)
+    return last, last + dt.timedelta(days=7)
+
+
+def _schedule(db: Session, user: User, report: str) -> ReportSchedule | None:
+    return db.scalar(select(ReportSchedule).where(ReportSchedule.user_id == user.id, ReportSchedule.report == report))
+
+
+def _state(db: Session, user: User) -> dict:
+    today, items = _today(), []
+    for s in db.scalars(select(ReportSchedule).where(ReportSchedule.user_id == user.id)):
+        last, nxt = _runs(s.report, today)
+        due = last >= s.since and (s.last_run is None or last > s.last_run)
+        # The file covers up to the day before the run: the month just ended, or the quarter to Saturday.
+        items.append({"report": s.report, "next": last if due else nxt, "due": last if due else None,
+                      "through": last - dt.timedelta(days=1) if due else None})
+    return {"today": today, "schedules": items}
+
+
+@router.get("/schedules")
+def schedules(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    return _state(db, user)
+
+
+class Switch(BaseModel):
+    on: bool
+
+
+@router.put("/schedules/{report}")
+def switch(report: Literal["month", "quarter"], body: Switch, db: Session = Depends(get_db),
+           user: User = Depends(get_current_user)) -> dict:
+    s = _schedule(db, user, report)
+    if body.on and s is None:
+        db.add(ReportSchedule(user_id=user.id, report=report, since=_today()))
+    elif not body.on and s is not None:
+        db.delete(s)
+    db.commit()
+    return _state(db, user)
