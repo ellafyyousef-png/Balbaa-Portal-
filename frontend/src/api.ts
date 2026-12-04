@@ -145,6 +145,8 @@ export type OverviewBranch = {
 };
 export type Overview = {
   through: string | null;
+  /** Lines this user may see; beauty roles get only "cosmetics" and "must" and the other keys are left out. */
+  lines?: LineKey[];
   period?: { kind: "month" | "quarter" | "day"; key: string; start: string; end: string; days: number; elapsed: number };
   month?: { days: number; elapsed: number };
   branches: OverviewBranch[];
@@ -183,10 +185,10 @@ export const setAccountPassword = (code: string, password: string) =>
 export const deleteAccount = (code: string) => request<void>(`/admin/accounts/${code}`, { method: "DELETE" });
 
 // ---------- Admin › Branches tab (docs/api.md: /admin/structure)
-export type StructBranch = { id: number; code: string | null; name: string; target: number | null; has_sales: boolean; move: { start: string | null; from: number } | null };
+export type StructBranch = { id: number; code: string | null; name: string; target: number | null; has_sales: boolean; manager: string | null; move: { start: string | null; from: number } | null };
 export type StructureResult = {
   month: string; months: string[];
-  sectors: { id: number; name: string; areas: { id: number; name: string; branches: StructBranch[] }[] }[];
+  sectors: { id: number; name: string; areas: { id: number; name: string; manager: string | null; branches: StructBranch[] }[] }[];
   unlisted: {
     name: string; rows: number | null; net: number | null; last_date: string | null; last_file: string;
     hint: { kind: "second" | "typo"; branch: string } | null;

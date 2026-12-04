@@ -12,7 +12,8 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.engine.model import ACTIONS, HORIZON, LINES, Model, Obs, gap_band, size_band, uplift
 from app.engine.optimize import Candidate, choose
-from app.models import Area, Branch, Decision, SalesLine, Target, User
+from app.area_names import area_labels
+from app.models import Branch, Decision, SalesLine, Target, User
 from app.routers.sales import _amount
 from app.scope import allowed_branch_ids
 
@@ -180,8 +181,9 @@ def recommend(limit: int = Query(6, ge=1, le=50), db: Session = Depends(get_db),
                 cands.append(Candidate(bid, ln, action, gain))
                 info[(bid, ln, action)] = (eff, x["pace"])
     picked = choose(cands)[:limit]
-    names = {b.id: (b.name, b.area) for b in db.execute(
-        select(Branch.id, Branch.name, Area.name.label("area")).join(Area).where(Branch.id.in_(ids)))}
+    labels = area_labels(db)
+    names = {b.id: (b.name, labels[b.area_id]) for b in db.execute(
+        select(Branch.id, Branch.name, Branch.area_id).where(Branch.id.in_(ids)))}
     items = []
     for c in picked:
         eff, pace = info[(c.branch_id, c.line, c.action)]
