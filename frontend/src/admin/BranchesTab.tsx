@@ -22,16 +22,15 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
   const data = useMemo(() => (raw && !ar ? englishCopy(raw) : raw), [raw, ar]);
   const storedName = (id: number) => raw?.sectors.flatMap((s) => s.areas.flatMap((a) => a.branches)).find((x) => x.id === id)?.name ?? "";
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [sec, setSec] = useState<number | null>(null);
+  const [q, setQ] = useState("");
+  const [showUnl, setShowUnl] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     setFailed(false);
-    getStructure(month).then((d) => {
-      setData(d);
-      setOpen((o) => { const f = d.sectors.find((x) => x.areas.length); return Object.keys(o).length || !f ? o : { [f.id]: true }; });
-    }).catch(() => setFailed(true));
+    getStructure(month).then(setData).catch(() => setFailed(true));
   }, [month]);
   useEffect(load, [load]);
 
@@ -79,7 +78,7 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
       const body = { code: m.code.trim(), name: m.name.trim() };
       void run(async () => {
         if (editing) { await editBranch(m.id!, body); toast(t.branchSaved(body.name)); }
-        else { await addBranch({ ...body, area_id: Number(m.area) }); toast(t.branchAdded(body.name)); setOpen((o) => ({ ...o, [Number(m.sector)]: true })); }
+        else { await addBranch({ ...body, area_id: Number(m.area) }); toast(t.branchAdded(body.name)); }
         setModal(null); load();
       });
     };
@@ -119,8 +118,6 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
       if (dateBad) { setModal({ ...m, tried: true }); return; }
       void run(async () => {
         await moveBranch(b.id, Number(m.to), fromMode ? m.date : null);
-        const s = data.sectors.find((x) => x.areas.some((a) => String(a.id) === m.to))!;
-        setOpen((o) => ({ ...o, [s.id]: true }));
         toast(t.moved(b.name, to)); setModal(null); load();
       });
     };
@@ -176,60 +173,82 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
           <div key={i} className="br-tile"><span className="us-tile-n" style={{ color: c }}>{iso(n)}</span><span className="us-tile-l">{t.brTiles[i][0]}</span><span className="us-tile-h">{tileHint[i]}</span></div>
         ))}
       </div>
-      <div className="br-row">
-        <section className="br-tree">
-          {data.sectors.map((s) => {
-            const n = s.areas.reduce((k, a) => k + a.branches.length, 0);
-            const bad = s.areas.reduce((k, a) => k + a.branches.filter((b) => b.target === null || !b.has_sales).length, 0);
-            const isOpen = !!open[s.id];
-            return (
-              <div key={s.id} className="br-sec">
-                <button type="button" className="br-sec-h" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [s.id]: !isOpen }))}>
-                  <span aria-hidden="true" className="br-chev">{isOpen ? "−" : "+"}</span>
-                  <span className="br-sec-t"><b>{s.name}</b><span>{t.branchCount(n)} · {t.areasN(s.areas.length)}</span></span>
-                  {bad > 0 && <span className="br-flags">{t.flagsN(bad)}</span>}
-                </button>
-                {isOpen && (
-                  <div className="br-areas">
-                    {s.areas.map((a) => (
-                      <div key={a.id} style={{ paddingTop: 8 }}>
-                        <p className="br-area">{t.areaOf(a.name)} <small>{t.areaCount(a.branches.length)}</small></p>
-                        {a.branches.map((b) => (
-                          <div key={b.id} className="br-b">
-                            <span className="br-b-t"><span>{b.name}</span><span>{iso(b.code ?? "—")} · {b.target !== null ? iso(fmt(b.target)) + " " + t.egp : "—"}</span></span>
-                            {b.target === null && <span className="br-flag p-bad">{t.flagNoT}</span>}
-                            {!b.has_sales && <span className="br-flag p-warn">{t.flagNoS}</span>}
-                            {b.move && <span className="br-flag p-warn">{b.move.start ? t.movedFrom(dayMonthYear(lang, day(b.move.start))) : t.movedAll}</span>}
-                            <button type="button" className="b-small" onClick={() => setModal({ kind: "branch", id: b.id, code: b.code ?? "", name: storedName(b.id), sector: String(s.id), area: String(a.id), tried: false })}>{t.editW}</button>
-                            <button type="button" className="b-small" onClick={() => {
-                              const first = data.sectors.flatMap((x) => x.areas).find((x) => x.id !== a.id);
-                              setModal({ kind: "move", id: b.id, to: first ? String(first.id) : "", mode: "all", date: "", tried: false });
-                            }}>{t.moveW}</button>
-                          </div>
-                        ))}
-                      </div>
-                    ))}
+      {data.unlisted.length > 0 && (
+        <section className="br-alert" aria-label={t.unlistedL}>
+          <div className="br-alert-h">
+            <b className="br-alert-n">{iso(data.unlisted.length)}</b>
+            <span className="br-alert-t">{t.unlistedBar(data.unlisted.map((u) => u.name))}</span>
+            <button type="button" className="b-small" aria-expanded={showUnl} onClick={() => setShowUnl(!showUnl)}>{showUnl ? t.hideNames : t.reviewNames}</button>
+          </div>
+          {showUnl && (
+            <>
+              <span className="br-unl-d">{t.unlistedD}</span>
+              <div className="br-unl-list">
+                {data.unlisted.map((u, i) => (
+                  <div key={raw!.unlisted[i].name} className="br-unl-i">
+                    <b>{u.name}</b>
+                    <span>{u.rows === null || u.net === null ? t.unlNoSize(u.last_file) : t.unlSize(iso(fmt(u.rows)), iso(fmt(u.net)))}</span>
+                    {u.hint && <span className="br-unl-h">{u.hint.kind === "second" ? t.hintSecond(u.hint.branch) : t.hintTypo(u.hint.branch)}</span>}
+                    {/* The stored (Arabic) name goes in the form, so the new branch matches the sales files in English mode too. */}
+                    <button type="button" className="b-small" onClick={() => newBranch(raw!.unlisted[i].name)}>{t.addAsBranch}</button>
                   </div>
-                )}
+                ))}
               </div>
-            );
-          })}
+            </>
+          )}
         </section>
-        <section className="br-unl">
-          <span className="eyebrow">{t.unlistedL}</span>
-          <span className="card-t">{t.unlistedT}</span>
-          <span className="br-unl-d">{data.unlisted.length ? t.unlistedD : t.unlistedNone}</span>
-          {data.unlisted.map((u, i) => (
-            <div key={raw!.unlisted[i].name} className="br-unl-i">
-              <b>{u.name}</b>
-              <span>{u.rows === null || u.net === null ? t.unlNoSize(u.last_file) : t.unlSize(iso(fmt(u.rows)), iso(fmt(u.net)))}</span>
-              {u.hint && <span className="br-unl-h">{u.hint.kind === "second" ? t.hintSecond(u.hint.branch) : t.hintTypo(u.hint.branch)}</span>}
-              {/* The stored (Arabic) name goes in the form, so the new branch matches the sales files in English mode too. */}
-              <button type="button" className="b-small" onClick={() => newBranch(raw!.unlisted[i].name)}>{t.addAsBranch}</button>
-            </div>
+      )}
+      <div className="br-filter">
+        <input type="search" className="br-search" placeholder={t.searchPh} aria-label={t.searchPh} value={q} onChange={(e) => setQ(e.target.value)} />
+        <div role="group" aria-label={t.fSector}>
+          <button type="button" className={"seg-btn" + (sec === null ? " on" : "")} aria-pressed={sec === null} onClick={() => setSec(null)}>{t.allSectors}</button>
+          {data.sectors.map((s) => (
+            <button key={s.id} type="button" className={"seg-btn" + (sec === s.id ? " on" : "")} aria-pressed={sec === s.id} onClick={() => setSec(s.id)}>{s.name}</button>
           ))}
-        </section>
+        </div>
       </div>
+      {(() => {
+        const needle = latin(q.trim()).toLowerCase();
+        // Search matches the shown name, the stored (Arabic) name and the code.
+        const hit = (b: (typeof all)[number]) => !needle || b.name.toLowerCase().includes(needle) || storedName(b.id).includes(needle) || (b.code ?? "").includes(needle);
+        const cards = data.sectors.filter((s) => sec === null || s.id === sec).flatMap((s) => s.areas.map((a) => ({ s, a, list: a.branches.filter((b) => hit({ ...b, area: a, sector: s })) })))
+          .filter((c) => !needle || c.list.length);
+        if (!cards.length) return <p className="muted br-empty">{needle ? t.noMatch : t.noAreas}</p>;
+        return (
+          <div className="br-grid">
+            {cards.map(({ s, a, list }) => {
+              const bad = a.branches.filter((b) => b.target === null || !b.has_sales).length;
+              return (
+                <section key={a.id} className="br-card">
+                  <div className="br-card-h">
+                    <span className="br-card-t"><b>{t.areaOf(a.name)}</b><span>{s.name} · {t.branchCount(a.branches.length)}</span></span>
+                    {a.branches.length > 0 && <span className={"br-flag " + (bad ? "p-bad" : "p-good")}>{bad ? t.reviewN(bad) : t.allGood}</span>}
+                  </div>
+                  {!list.length && <p className="br-none">{t.noBranches}</p>}
+                  {list.map((b) => {
+                    const st = b.target === null ? "bad" : !b.has_sales ? "warn" : "ok";
+                    return (
+                      <div key={b.id} className="br-b">
+                        <span className={"br-dot " + st} title={st === "bad" ? t.flagNoT : st === "warn" ? t.flagNoS : t.statusOk} aria-hidden="true" />
+                        <span className="br-b-t">
+                          <span><b>{b.name}</b> <small>· {iso(b.code ?? "—")}</small></span>
+                          <span>{b.target !== null ? t.targetOf(iso(fmt(b.target))) : t.flagNoT}{!b.has_sales ? " · " + t.flagNoS : ""}</span>
+                          {b.move && <span className="br-moved">{b.move.start ? t.movedFrom(dayMonthYear(lang, day(b.move.start))) : t.movedAll}</span>}
+                        </span>
+                        <button type="button" className="b-small" onClick={() => setModal({ kind: "branch", id: b.id, code: b.code ?? "", name: storedName(b.id), sector: String(s.id), area: String(a.id), tried: false })}>{t.editW}</button>
+                        <button type="button" className="b-small" onClick={() => {
+                          const first = data.sectors.flatMap((x) => x.areas).find((x) => x.id !== a.id);
+                          setModal({ kind: "move", id: b.id, to: first ? String(first.id) : "", mode: "all", date: "", tried: false });
+                        }}>{t.moveW}</button>
+                      </div>
+                    );
+                  })}
+                </section>
+              );
+            })}
+          </div>
+        );
+      })()}
       {branchForm}{moveForm}
     </>
   );
