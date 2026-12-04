@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.area_history import timelines
-from app.models import AdminLog, Area, Branch, BranchMove, SalesImport, SalesLine, Sector, Target, UnlistedSalesDay, User
+from app.models import AdminLog, Area, Branch, BranchMove, SalesImport, SalesLine, Role, Sector, Target, UnlistedSalesDay, User
 from app.normalize import name_key
 from app.audit import log
 from app.routers.admin import require_admin
@@ -37,6 +37,10 @@ def structure(month: str | None = None, db: Session = Depends(get_db), _: User =
     targets = dict(db.execute(select(Target.branch_id, Target.value).where(Target.period == month, Target.line == "total")).all())
     with_sales = set(db.scalars(select(distinct(SalesLine.branch_id)).where(SalesLine.sale_date >= start, SalesLine.sale_date < end)))
 
+    managers: dict[int, str] = {}
+    for bid, name in db.execute(select(User.branch_id, User.name).where(
+            User.role == Role.branch_manager, User.is_active.is_(True), User.branch_id.is_not(None)).order_by(User.id)):
+        managers.setdefault(bid, name)
     moves = {m.branch_id: m for m in db.scalars(select(BranchMove).order_by(BranchMove.id))}  # latest per branch
     sectors = []
     for s in db.scalars(select(Sector).order_by(Sector.name)):
@@ -45,6 +49,7 @@ def structure(month: str | None = None, db: Session = Depends(get_db), _: User =
             areas.append({"id": a.id, "name": a.name, "branches": [
                 {"id": b.id, "code": b.code, "name": b.name,
                  "target": float(targets[b.id]) if b.id in targets else None, "has_sales": b.id in with_sales,
+                 "manager": managers.get(b.id),
                  "move": {"start": moves[b.id].start, "from": moves[b.id].from_area_id} if b.id in moves else None}
                 for b in sorted(a.branches, key=lambda x: x.name)]})
         sectors.append({"id": s.id, "name": s.name, "areas": areas})

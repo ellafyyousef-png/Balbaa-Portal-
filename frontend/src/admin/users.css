@@ -281,3 +281,4 @@
 .br-dot.bad { background: #B42318; }
 .br-dot.warn { background: #D99A1E; }
 .br-none, .br-empty { font-size: 13px; color: #6E6E7A; padding: 8px 0; }
+.br-card .br-b-t span.br-nomgr { color: #B42318; }

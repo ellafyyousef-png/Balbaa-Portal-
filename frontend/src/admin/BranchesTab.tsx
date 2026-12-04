@@ -209,8 +209,8 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
       </div>
       {(() => {
         const needle = latin(q.trim()).toLowerCase();
-        // Search matches the shown name, the stored (Arabic) name and the code.
-        const hit = (b: (typeof all)[number]) => !needle || b.name.toLowerCase().includes(needle) || storedName(b.id).includes(needle) || (b.code ?? "").includes(needle);
+        // Search matches the shown name, the stored (Arabic) name, the code and the branch manager.
+        const hit = (b: (typeof all)[number]) => !needle || b.name.toLowerCase().includes(needle) || storedName(b.id).includes(needle) || (b.code ?? "").includes(needle) || !!b.manager?.toLowerCase().includes(needle);
         const cards = data.sectors.filter((s) => sec === null || s.id === sec).flatMap((s) => s.areas.map((a) => ({ s, a, list: a.branches.filter((b) => hit({ ...b, area: a, sector: s })) })))
           .filter((c) => !needle || c.list.length);
         if (!cards.length) return <p className="muted br-empty">{needle ? t.noMatch : t.noAreas}</p>;
@@ -232,6 +232,7 @@ export default function BranchesTab({ lang, toast }: { lang: Lang; toast: (m: st
                         <span className={"br-dot " + st} title={st === "bad" ? t.flagNoT : st === "warn" ? t.flagNoS : t.statusOk} aria-hidden="true" />
                         <span className="br-b-t">
                           <span><b>{b.name}</b> <small>· {iso(b.code ?? "—")}</small></span>
+                          <span className={b.manager ? undefined : "br-nomgr"}>{b.manager ? t.managerOf(b.manager) : t.noManager}</span>
                           <span>{b.target !== null ? t.targetOf(iso(fmt(b.target))) : t.flagNoT}{!b.has_sales ? " · " + t.flagNoS : ""}</span>
                           {b.move && <span className="br-moved">{b.move.start ? t.movedFrom(dayMonthYear(lang, day(b.move.start))) : t.movedAll}</span>}
                         </span>
