@@ -18,6 +18,9 @@ def _line(branch_id, day):
 
 def test_tree_flags_and_unlisted(client, make_user, db):
     h = _admin(client, make_user)
+    make_user("501", Role.branch_manager, branch_id=1)
+    make_user("502", Role.branch_manager, active=False, branch_id=2)
+    make_user("601", Role.area_manager, area_id=1)
     db.add(SalesImport(id=1, file_name="nov.xlsx", file_hash="h", date_from=dt.date(2026, 11, 1), date_to=dt.date(2026, 11, 21),
                        unknown_branches="Moharam 2, B3"))
     db.add_all([_line(1, dt.date(2026, 11, 5)), _line(2, dt.date(2026, 10, 5)), Target(branch_id=1, period="2026-11", line="total", value=Decimal(5000))])
@@ -26,6 +29,8 @@ def test_tree_flags_and_unlisted(client, make_user, db):
     assert r["months"] == ["2026-11", "2026-10", "2026-09"] and r["month"] == "2026-11"
     b = {x["name"]: x for s in r["sectors"] for a in s["areas"] for x in a["branches"]}
     assert b["B1"]["target"] == 5000 and b["B1"]["has_sales"] and not b["B2"]["has_sales"] and b["B2"]["target"] is None
+    assert b["B1"]["manager"] == "User 501" and b["B2"]["manager"] is None  # inactive managers don't count
+    assert {a["id"]: a["manager"] for s in r["sectors"] for a in s["areas"]}[1] == "User 601"
     assert [u["name"] for u in r["unlisted"]] == ["Moharam 2"]  # B3 is a branch now
     r = client.get("/admin/structure?month=2026-10", headers=h).json()
     b = {x["name"]: x for s in r["sectors"] for a in s["areas"] for x in a["branches"]}

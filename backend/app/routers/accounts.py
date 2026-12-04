@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.importers import MIN_PASSWORD, SCOPE_LEVEL
+from app.area_names import area_labels
 from app.models import AdminLog, Area, Branch, Decision, ReportFile, ReportSchedule, Role, SalesImport, Sector, User
 from app.audit import log
 from app.routers.admin import require_admin
@@ -44,7 +45,9 @@ def _out(u: User, names: dict) -> dict:
 
 
 def _names(db: Session) -> dict:
-    return {lv: {x.id: x.name for x in db.scalars(select(m))} for lv, m in LEVEL_MODEL.items()}
+    names = {lv: {x.id: x.name for x in db.scalars(select(m))} for lv, m in LEVEL_MODEL.items()}
+    names["area"] = area_labels(db)
+    return names
 
 
 @router.get("")
