@@ -1,5 +1,6 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
+import ReportsView from "../admin/ReportsView";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { englishCopy } from "../translit";
 import { Period, usePeriodData } from "../usePeriodData";
@@ -45,6 +46,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   const line = useDeferredValue(lineSel);
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
+  const [page, setPage] = useState<"overview" | "reports">("overview");
   const timer = useRef<number>();
   const [chip, setChip] = useState(-1); // -1 = whole scope; else index into the sector/area chips
   const [drawer, setDrawer] = useState(startList);
@@ -146,9 +148,10 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
           </div>
           <nav className="side-nav">
             {t.nav.map((label, i) => (
-              <button key={i} type="button" className="hz" aria-current={i === 0 ? "page" : undefined} onClick={i === 0 ? undefined : i === 1 ? openList : () => showToast(t.soonToast)}>
+              <button key={i} type="button" className="hz" aria-current={(i === 0 && page === "overview") || (i === 4 && page === "reports") ? "page" : undefined}
+                onClick={i === 0 ? () => setPage("overview") : i === 1 ? () => { setPage("overview"); openList(); } : i === 4 ? () => setPage("reports") : () => showToast(t.soonToast)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
-                <span>{label}</span>{i > 1 && <small>{t.soon}</small>}
+                <span>{label}</span>{(i === 2 || i === 3) && <small>{t.soon}</small>}
               </button>
             ))}
           </nav>
@@ -168,6 +171,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
     </div>
   );
 
+  if (page === "reports" && !frame) return shell(<ReportsView lang={lang} toast={showToast} />);
   if (failed) return shell(<LoadingBody lang={lang} failed onRetry={load} />);
   if (!data) return shell(<LoadingBody lang={lang} percent={percent} />);
   if (!data.through || !data.period || !data.month) return shell(<section className="card sv-card"><p className="sv-muted">{t.noData}</p></section>);
