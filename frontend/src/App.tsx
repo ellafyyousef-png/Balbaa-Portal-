@@ -8,6 +8,7 @@ import { LoadingPage, StatusPage, ViewingBanner } from "./system/System";
 import { clearShared } from "./usePeriodData";
 import { sysText } from "./system/text";
 import { Lang, T, Texts } from "./i18n";
+import Forgot, { hasForgotRequest } from "./forgot/Forgot";
 
 const EYE = "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z";
 const EYE_OFF = "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2";
@@ -21,6 +22,7 @@ export default function App() {
   const [user, setUser] = useState<Me | null>(null);
   const [checking, setChecking] = useState(!!getToken());
   const [expired, setExpired] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const t = T[lang];
 
   useEffect(() => {
@@ -90,8 +92,10 @@ export default function App() {
                 <p className="sub">{t.loading}</p>
               ) : user ? (
                 <Profile t={t} user={shown!} onSignOut={signOut} />
+              ) : forgot ? (
+                <Forgot lang={lang} onBack={() => setForgot(false)} />
               ) : (
-                <LoginForm t={t} expired={expired} onDone={(u) => { setExpired(false); setUser(u); }} />
+                <LoginForm t={t} expired={expired} onForgot={() => setForgot(true)} onDone={(u) => { setExpired(false); setUser(u); }} />
               )}
             </div>
           </div>
@@ -114,7 +118,7 @@ export default function App() {
   );
 }
 
-function LoginForm({ t, expired, onDone }: { t: Texts; expired: boolean; onDone: (u: Me) => void }) {
+function LoginForm({ t, expired, onForgot, onDone }: { t: Texts; expired: boolean; onForgot: () => void; onDone: (u: Me) => void }) {
   const [code, setCode] = useState("");
   const [codeNote, setCodeNote] = useState(false);
   const [pw, setPw] = useState("");
@@ -122,7 +126,6 @@ function LoginForm({ t, expired, onDone }: { t: Texts; expired: boolean; onDone:
   const [caps, setCaps] = useState(false);
   const [remember, setRemember] = useState(true);
   const [tried, setTried] = useState(false);
-  const [forgot, setForgot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -194,9 +197,9 @@ function LoginForm({ t, expired, onDone }: { t: Texts; expired: boolean; onDone:
             <input type="checkbox" checked={remember} onChange={() => setRemember(!remember)} />
             {t.remember}
           </label>
-          <button type="button" className="link" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>{t.forgot}</button>
+          <button type="button" className="link" onClick={onForgot}>{t.forgot}</button>
         </div>
-        {forgot && <div className="note info" role="status"><b aria-hidden="true">i</b><span>{t.forgotNote}</span></div>}
+        {hasForgotRequest() && <div className="note info" role="status"><b aria-hidden="true">i</b><span>{t.forgotNote}</span></div>}
         <button type="submit" className="btn" disabled={busy}>
           {busy && <span className="spinner" aria-hidden="true" />}
           <span>{busy ? t.signingIn : t.signIn}</span>

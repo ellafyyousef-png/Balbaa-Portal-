@@ -34,7 +34,7 @@ const TX = {
     kinds: { sales: "sales", branches: "branch list", users: "users", targets: "targets", sellers: "beauty sellers" } as Record<string, string>,
     lg: {
       upload: (f: string, k: string) => `Imported ${f} (${k})`, undo: (f: string) => `Undid ${f}`, add: (n: string) => `Added the account ${n}`, edit: (n: string) => `Edited ${n}`,
-      pw: (n: string) => `Set a new password for ${n}`, mypw: (n: string) => `${n} changed their own password`, rules: () => "Changed the line rules", deadline: (h: string) => `Set the daily upload deadline to ${h}`, del: (n: string) => `Deleted the account ${n}`, on: (n: string) => `Allowed ${n} to sign in`,
+      pw: (n: string) => `Set a new password for ${n}`, mypw: (n: string) => `${n} changed their own password`, pwok: (n: string) => `Approved the password reset request from ${n}`, pwno: (n: string) => `Rejected the password reset request from ${n}`, pwreset: (n: string) => `${n} set a new password after approval`, rules: () => "Changed the line rules", deadline: (h: string) => `Set the daily upload deadline to ${h}`, del: (n: string) => `Deleted the account ${n}`, on: (n: string) => `Allowed ${n} to sign in`,
       off: (n: string) => `Stopped ${n} from signing in`, addB: (n: string) => `Added the branch ${n}`, editB: (n: string) => `Edited the branch ${n}`,
       move: (b: string, t: string) => moveLine("en", b, t), unmove: (b: string, t: string) => `Undid the move of ${b}, back in ${t}`,
     } as Record<string, (a: string, b: string) => string>,
@@ -64,13 +64,13 @@ const TX = {
     kinds: { sales: "مبيعات", branches: "قائمة الفروع", users: "المستخدمون", targets: "التارجت", sellers: "بائعو التجميل" } as Record<string, string>,
     lg: {
       upload: (f: string, k: string) => `استيراد ${f} (${k})`, undo: (f: string) => `تراجع عن ${f}`, add: (n: string) => `إضافة حساب ${n}`, edit: (n: string) => `تعديل ${n}`,
-      pw: (n: string) => `تعيين كلمة مرور جديدة لـ ${n}`, mypw: (n: string) => `${n} غيّر كلمة المرور الخاصة به`, rules: () => "تعديل قواعد البنود", deadline: (h: string) => `ضبط موعد الرفع اليومي على ${h}`, del: (n: string) => `حذف حساب ${n}`, on: (n: string) => `السماح لـ ${n} بالدخول`,
+      pw: (n: string) => `تعيين كلمة مرور جديدة لـ ${n}`, mypw: (n: string) => `${n} غيّر كلمة المرور الخاصة به`, pwok: (n: string) => `الموافقة على طلب استعادة كلمة المرور من ${n}`, pwno: (n: string) => `رفض طلب استعادة كلمة المرور من ${n}`, pwreset: (n: string) => `${n} عيّن كلمة مرور جديدة بعد الموافقة`, rules: () => "تعديل قواعد البنود", deadline: (h: string) => `ضبط موعد الرفع اليومي على ${h}`, del: (n: string) => `حذف حساب ${n}`, on: (n: string) => `السماح لـ ${n} بالدخول`,
       off: (n: string) => `إيقاف دخول ${n}`, addB: (n: string) => `إضافة فرع ${n}`, editB: (n: string) => `تعديل فرع ${n}`,
       move: (b: string, t: string) => moveLine("ar", b, t), unmove: (b: string, t: string) => `تراجع عن نقل ${b}، وعاد إلى ${t}`,
     } as Record<string, (a: string, b: string) => string>,
   },
 };
-const LOG_C: Record<string, string> = { upload: "#2F7D43", add: "#2F7D43", addB: "#2F7D43", on: "#2F7D43", del: "#B42318", off: "#8A5300", undo: "#8A5300", move: "#5B3FA6", unmove: "#8A5300" };
+const LOG_C: Record<string, string> = { pwok: "#2F7D43", pwno: "#B42318", upload: "#2F7D43", add: "#2F7D43", addB: "#2F7D43", on: "#2F7D43", del: "#B42318", off: "#8A5300", undo: "#8A5300", move: "#5B3FA6", unmove: "#8A5300" };
 // A move's detail is "sector · area", plus " · YYYY-MM-DD" when only the days from that date moved.
 function moveLine(lang: "ar" | "en", b: string, detail: string): string {
   const m = detail.match(/^(.*) · (\d{4}-\d{2}-\d{2})$/);

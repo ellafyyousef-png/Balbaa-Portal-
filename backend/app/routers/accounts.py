@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.importers import MIN_PASSWORD, SCOPE_LEVEL
 from app.area_names import area_labels
-from app.models import AdminLog, Area, Branch, Decision, ReportFile, ReportSchedule, Role, SalesImport, Sector, User
+from app.models import AdminLog, Area, Branch, Decision, PasswordRequest, ReportFile, ReportSchedule, Role, SalesImport, Sector, User
 from app.audit import log
 from app.routers.admin import require_admin
 from app.security import create_access_token, hash_password
@@ -154,6 +154,8 @@ def delete_account(code: str, db: Session = Depends(get_db), admin: User = Depen
     db.execute(update(AdminLog).where(AdminLog.actor_id == u.id).values(actor_id=None))
     db.execute(delete(ReportSchedule).where(ReportSchedule.user_id == u.id))
     db.execute(delete(ReportFile).where(ReportFile.user_id == u.id))
+    db.execute(update(PasswordRequest).where(PasswordRequest.decided_by_id == u.id).values(decided_by_id=None))
+    db.execute(delete(PasswordRequest).where(PasswordRequest.user_id == u.id))
     name = u.name
     db.delete(u)
     db.commit()

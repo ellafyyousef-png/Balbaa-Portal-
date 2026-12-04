@@ -4,6 +4,7 @@ import { Account, AccountsResult, ApiError, Me, addAccount, deleteAccount, editA
 import { Lang, T } from "../i18n";
 import { usersText } from "./usersText";
 import "./users.css";
+import PwRequests from "./PwRequests";
 
 // Role order from the design.
 const ROLES = ["admin", "owner", "top_management", "cosmetics_manager", "sector_manager", "supervisor", "area_manager", "branch_manager"];
@@ -15,7 +16,7 @@ type Modal = UserModal | { kind: "pw"; code: string; pw: string; pw2: string; sh
 
 const latin = (v: string) => v.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 
-export default function UsersTab({ lang, user, toast }: { lang: Lang; user: Me; toast: (m: string) => void }) {
+export default function UsersTab({ lang, user, toast, onRequests }: { lang: Lang; user: Me; toast: (m: string) => void; onRequests?: (n: number) => void }) {
   const t = usersText(lang);
   const roles = T[lang].roles;
   const ar = lang === "ar";
@@ -171,6 +172,7 @@ export default function UsersTab({ lang, user, toast }: { lang: Lang; user: Me; 
 
   return (
     <>
+      <PwRequests lang={lang} toast={toast} onCount={onRequests} />
       <div className="us-tiles" role="tabpanel">
         {ISSUES.map((k) => {
           const n = data.users.filter((u) => u.issue === k).length;

@@ -288,3 +288,12 @@
 .br-dot.warn { background: #D99A1E; }
 .br-none, .br-empty { font-size: 13px; color: #6E6E7A; padding: 8px 0; }
 .br-card .br-b-t span.br-nomgr { color: #B42318; }
+
+/* Forgot-password requests card (top of the Users tab). */
+.pr-card { border: 1.5px solid #F2D3CF; }
+.pr-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.pr-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 12px 0; border-top: 1px solid #EEEDF2; }
+.pr-list li .us-who { flex: 1 1 240px; }
+.pr-at { flex: none; }
+.pr-acts { display: flex; gap: 8px; margin-inline-start: auto; }
+.adm .pr-ok { min-height: 34px; padding: 0 14px; font-size: 13px; }
