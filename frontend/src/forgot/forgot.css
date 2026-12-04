@@ -1,0 +1,32 @@
+/* Forgot password: sizes and colours from the design's Forgot2 / Verify2 / NewPassword2 / Success2 boards. */
+.fg { display: flex; flex-direction: column; gap: 22px; }
+.fg-back { align-self: flex-start; display: inline-flex; gap: 8px; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid #E6E5EC; border-radius: 12px; background: #fff; font: inherit; font-size: 13px; color: var(--ink); text-decoration: none; cursor: pointer; }
+.fg-head { display: flex; flex-direction: column; gap: 12px; }
+.fg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fg-icon { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: #F7E7E5; color: var(--accent); }
+.fg-icon.green { background: #E6F4EA; color: #2F7D43; }
+.fg-h1 { font-size: 32px; line-height: 1.2; }
+.fg-foot { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.note.ok { background: #E6F4EA; color: #1F5E30; }
+.fg-poll { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--muted2); }
+.fg-ring-t { display: inline-flex; align-items: center; gap: 10px; }
+.fg-ring { transform: rotate(-90deg); flex: none; }
+.fg-ring circle + circle { animation: fgRing linear both; }
+@keyframes fgRing { from { stroke-dasharray: 0 100; } to { stroke-dasharray: 100 100; } }
+.fg-small { min-height: 40px; padding: 0 14px; border: 1px solid #E6E5EC; border-radius: 12px; background: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.fg-small[disabled] { opacity: .5; cursor: default; }
+.fg-text { align-self: flex-start; border: 0; background: transparent; padding: 6px 0; font: inherit; font-size: 13px; color: var(--accent); cursor: pointer; }
+.fg-meter { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.fg-bars { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.fg-bars span { height: 6px; border-radius: 99px; transition: background-color .3s; }
+.fg-meter > span { min-width: 64px; text-align: end; font-size: 12px; font-weight: 500; }
+.fg-rules { margin: 0; padding: 14px 16px; border-radius: 14px; background: #fff; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.fg-rules li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.fg-rules li > span { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; border: 1.5px solid #C9C8D2; flex: none; }
+.fg-rules li.on { color: #1F5E30; }
+.fg-rules li.on > span { background: #2F7D43; color: #fff; border-color: #2F7D43; }
+.fg-done { width: 72px; height: 72px; border-radius: 22px; background: linear-gradient(165deg, #E4F4E6, #CDEAD2); color: #2F7D43; display: grid; place-items: center; }
+.fg-notes { padding: 14px 16px; border-radius: 14px; background: #fff; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--muted2); }
+.fg-notes > span { display: flex; gap: 10px; }
+.fg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: none; }
+@media (max-width: 480px) { .fg-rules { grid-template-columns: 1fr; } }

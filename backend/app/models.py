@@ -200,7 +200,7 @@ class ReportFile(Base):
 
 class AdminLog(Base):
     """One change made in the admin panel, for the Overview tab's "recent changes" list.
-    kind: upload | add | edit | pw | del | on | off | addB | editB | move | unmove | mypw | rules | deadline. The screen turns kind + subject into a sentence."""
+    kind: upload | add | edit | pw | del | on | off | addB | editB | move | unmove | mypw | rules | deadline | pwok | pwno | pwreset. The screen turns kind + subject into a sentence."""
     __tablename__ = "admin_log"
     id: Mapped[int] = mapped_column(primary_key=True)
     at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
@@ -229,3 +229,17 @@ class ReportSchedule(Base):
     report: Mapped[str] = mapped_column(String(20))
     since: Mapped[dt.date] = mapped_column(Date)
     last_run: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
+
+
+class PasswordRequest(Base):
+    """Forgot password, inside the portal only (no SMS or email): the user asks, an admin approves, then the
+    same browser sets a new password. secret_hash = sha256 of the random secret that only that browser holds.
+    status: pending | approved | rejected | used | cancelled (a newer request replaces an open one)."""
+    __tablename__ = "password_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    secret_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.timezone.utc))
+    decided_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

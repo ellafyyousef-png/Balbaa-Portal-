@@ -21,6 +21,19 @@ Roles: `admin`, `top_management`, `owner` (all branches), `sector_manager`, `are
 ## PUT /auth/password (any signed-in user)
 Body `{"current": "...", "new": "..."}`. 204 on success. 403 if `current` is wrong (also for a "view as" token), 422 if `new` is shorter than 8 characters. Logged in the change log as kind `mypw`.
 
+## Forgot password (no sign-in; approved by an admin inside the portal, no SMS or email)
+1. `POST /auth/forgot` `{"employee_code": "100"}` → 201 `{"id", "secret", "status": "pending"}`. 404 unknown code, 403 inactive.
+   The browser keeps `id` + `secret`; only it can finish the reset. A new request cancels the user's open one.
+2. `POST /auth/forgot/status` `{"id", "secret"}` → `{"status"}`: `pending` | `approved` | `rejected` | `used` | `cancelled` | `expired`
+   (a request waits 24 h for the admin; after approval the user has 24 h). 404 wrong id/secret.
+   `POST /auth/forgot/cancel` `{"id", "secret"}` → 204.
+3. `POST /auth/forgot/reset` `{"id", "secret", "new"}` → 204. 409 unless approved (single use), 422 shorter than 8.
+   Logged as kind `pwreset`.
+
+Admin only: `GET /admin/password-requests` → waiting requests, oldest first
+`[{"id", "code", "name", "role", "scope": {"level", "name"} | null, "at"}]`.
+`POST /admin/password-requests/{id}/approve` and `/reject` → 204 (409 if no longer waiting). Logged as `pwok` / `pwno`.
+
 ## POST /admin/uploads/branches (admin only)
 Multipart form, field `file` = branches .xlsx (columns in `data/mappings/admin_sheets.md`).
 Creates or updates sectors, areas and branches. A branch is matched by code first, then by name.

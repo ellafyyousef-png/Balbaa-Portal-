@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DaysResult, getDeadline, ImportRow, Me, uploadDays, uploadHistory } from "../api";
+import { DaysResult, getDeadline, ImportRow, Me, passwordRequests, uploadDays, uploadHistory } from "../api";
 import { Lang } from "../i18n";
 import { clock, day, headerDate, throughDate, todayIso } from "./format";
 import { adminText } from "./text";
@@ -90,6 +90,14 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
     }
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
+  // Forgot-password requests waiting for an admin: a number on the Users tab, checked every minute.
+  const [pwReqs, setPwReqs] = useState(0);
+  useEffect(() => {
+    const get = () => { if (document.visibilityState === "visible") passwordRequests().then((r) => setPwReqs(r.length), () => undefined); };
+    get();
+    const id = window.setInterval(get, 60000);
+    return () => window.clearInterval(id);
+  }, []);
   // An import can finish while the admin is on another tab or screen: refresh, say so, and mark the menu item.
   const { unseen, up } = useUploads();
   useEffect(() => {
@@ -178,7 +186,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           <div role="tablist" aria-label={t.tabsL} className="tabs">
             {t.tabs.map((label, i) => {
               const k = TAB_KEYS[i];
-              const n = k === "uploads" && late ? 1 : 0;
+              const n = k === "uploads" && late ? 1 : k === "users" ? pwReqs : 0;
               return (
                 <button key={k} type="button" role="tab" aria-selected={tab === k} className={"seg-btn" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>
                   {label}
@@ -197,7 +205,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
           ) : tab === "branches" ? (
             <BranchesTab lang={lang} toast={showToast} />
           ) : tab === "users" ? (
-            <UsersTab lang={lang} user={user} toast={showToast} />
+            <UsersTab lang={lang} user={user} toast={showToast} onRequests={setPwReqs} />
           ) : (
             <section className="card soon" role="tabpanel">
               <span className="soon-ic" aria-hidden="true">

@@ -332,3 +332,33 @@ export type BeautyOverview = {
   advisors: BeautyAdvisor[];
 };
 export const beautyOverview = (period: "month" | "quarter") => request<BeautyOverview>(`/beauty/overview?period=${period}`);
+
+// ---------- Forgot password: the request goes to the admin inside the portal (no SMS or email).
+export type ForgotStatus = "pending" | "approved" | "rejected" | "used" | "cancelled" | "expired";
+export type ForgotProof = { id: number; secret: string };
+
+export function forgotAsk(employee_code: string) {
+  return request<ForgotProof & { status: ForgotStatus }>("/auth/forgot", { method: "POST", body: JSON.stringify({ employee_code }) });
+}
+
+export function forgotStatus(p: ForgotProof) {
+  return request<{ status: ForgotStatus }>("/auth/forgot/status", { method: "POST", body: JSON.stringify(p) });
+}
+
+export function forgotCancel(p: ForgotProof) {
+  return request<void>("/auth/forgot/cancel", { method: "POST", body: JSON.stringify(p) });
+}
+
+export function forgotReset(p: ForgotProof, password: string) {
+  return request<void>("/auth/forgot/reset", { method: "POST", body: JSON.stringify({ ...p, new: password }) });
+}
+
+export type PasswordRequestRow = { id: number; code: string; name: string; role: string; scope: { level: string; name: string } | null; at: string };
+
+export function passwordRequests() {
+  return request<PasswordRequestRow[]>("/admin/password-requests");
+}
+
+export function decidePasswordRequest(id: number, ok: boolean) {
+  return request<void>(`/admin/password-requests/${id}/${ok ? "approve" : "reject"}`, { method: "POST" });
+}
