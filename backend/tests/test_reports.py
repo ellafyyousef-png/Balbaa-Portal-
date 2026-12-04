@@ -15,11 +15,43 @@ def test_table_to_xlsx(client, make_user):
             "rows": [["سموحة", 1200.4, 87.5], ["الإجمالي", 1200.4, None]], "total_last": True}
     r = client.post("/reports/xlsx", json=body, headers=h)
     assert r.status_code == 200 and "filename*=UTF-8''" in r.headers["content-disposition"]
-    ws = load_workbook(io.BytesIO(r.content)).active
-    assert ws.sheet_view.rightToLeft and ws["A1"].value == "الملخص الشهري"
-    assert [c.value for c in ws[5]] == ["الفرع", "المبيعات", "الإنجاز"]
-    assert ws["C6"].value == 0.875 and ws["C6"].number_format == "0%" and ws["A7"].font.bold
+    wb = load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["الملخص"]  # not grouped: no details sheet
+    ws = wb.active
+    assert ws.sheet_view.rightToLeft and ws["C2"].value == "الملخص الشهري" and len(ws._images) == 1
+    assert [c.value for c in ws[8]] == ["الفرع", "المبيعات", "الإنجاز"]
+    assert ws["C9"].value == 0.875 and ws["C9"].number_format == "0.0%" and ws["A10"].font.bold
     assert client.post("/reports/xlsx", json=body).status_code == 401
+
+
+def test_grouped_xlsx_has_subtotals_and_slicers(client, make_user):
+    import zipfile
+    h = admin_headers(client, make_user)
+    body = {"file_name": "Month", "title": "Month", "subtitle": "1–30 Nov", "rtl": False,
+            "groups": [{"label": "", "span": 3}, {"label": "Total", "span": 3}, {"label": "Cosmetics", "span": 3}],
+            "columns": ["Branch", "Area", "Sector", "Sales", "Target", "Ach.", "Sales", "Target", "Ach."],
+            "kinds": ["text"] * 3 + ["num", "num", "pct"] * 2, "group_by": [2, 1],
+            "ratios": [None] * 5 + [{"num": 3, "den": 4}] + [None] * 2 + [{"num": 6, "den": 7}],
+            "rows": [["B1", "A1", "S1", 90, 100, 90, 10, 20, 50], ["B2", "A1", "S1", 50, 40, 125, 5, 5, 100],
+                     ["B3", "A2", "S2", 30, 30, 100, 1, 2, 50], ["Total", "", "", 170, 170, 100, 16, 27, 59]], "total_last": True}
+    r = client.post("/reports/xlsx", json=body, headers=h)
+    assert r.status_code == 200
+    wb = load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["Summary", "Details"]
+    ws = wb["Summary"]
+    col_a = [c.value for c in ws["A"][8:]]
+    assert col_a == ["S1", "B1", "B2", "Total A1", "Total S1", "S2", "B3", "Total A2", "Total S2", "Grand total"]
+    assert ws["D12"].value == "=SUM(D10:D11)" and ws["F12"].value == '=IFERROR(D12/E12,"")'
+    assert ws["D18"].value == "=SUM(D13,D17)" and ws.row_dimensions[10].outlineLevel == 2
+    d = wb["Details"]
+    assert [c.value for c in d[18]][3:6] == ["Sales · Total", "Target · Total", "Ach. · Total"]
+    assert d["D17"].value == "=SUBTOTAL(109,Report[Sales · Total])" and d["A19"].value == "B1" and d["F19"].value == 0.9
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert len([n for n in z.namelist() if n.startswith("xl/slicerCaches/")]) == 3
+    assert 'sourceName="Sector"' in z.read("xl/slicerCaches/slicerCache1.xml").decode()
+    assert "x15:slicerCaches" in z.read("xl/workbook.xml").decode()
+    bad = {**body, "group_by": [3]}  # a number column cannot group
+    assert client.post("/reports/xlsx", json=bad, headers=h).status_code == 422
 
 
 def test_files_kept_and_downloaded_again(client, make_user):
