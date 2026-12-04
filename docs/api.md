@@ -201,11 +201,13 @@ The beauty screen. Lines: `cosmetics`, `must` (pieces) and `tsf` (Threesixfive, 
   screen builds the table from `GET /sales/overview` in the viewer's language and scope, so a report matches the
   dashboards; `pct` values are percents (87.5 = 87.5%). Returns the .xlsx with the name in `filename*`.
   Optional `group_by: [col, ..]` (text columns, outer first, e.g. sector then area) and `ratios: [{num, den, change}|null]`
-  (per column: a percent is `num/den`, or `num/den − 1` with `change`). Layout (owner, 2026-12-04): a Summary sheet with
-  the logo, rows grouped with a formula total per area, per sector and overall (areas fold with +/−; the sent total
-  row is replaced), percents coloured (≥100% green, ≥90% amber, else red; a change: ≥0 green, else red); and, when
-  grouped, a Details sheet: an Excel table with slicers on the grouping columns and the first other text column,
-  plus a total row that follows the slicers. Without `group_by` only the Summary sheet, rows as sent.
+  (per column: a percent is `num/den`, or `num/den − 1` with `change`). Layout (owner, 2026-12-04): a table grouped
+  this way with one column group per sales line becomes a Report sheet with the logo, a PivotTable (sector > area >
+  branch down, line across, the number columns as sums and each ratio as a calculated field) and slicers for
+  sector, area, branch and line, plus a Data sheet with one row per branch and line (the sent total row is left out;
+  the pivot makes its own totals and is rebuilt by Excel on open). Other tables get a Summary sheet: rows grouped by
+  `group_by` with a formula total per group, percents coloured (≥100% green, ≥90% amber, else red; a change: ≥0
+  green, else red).
 - Scheduled reports (nothing is sent anywhere; the file lands in the user's recent files):
   - `GET /reports/schedules` → `{today, schedules: [{report: "month"|"quarter", next, due, through}]}`. `month` runs
     on the 1st for the month just ended; `quarter` runs each Sunday, quarter to Saturday. Days are Cairo days.

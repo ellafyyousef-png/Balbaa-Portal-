@@ -24,7 +24,7 @@ def test_table_to_xlsx(client, make_user):
     assert client.post("/reports/xlsx", json=body).status_code == 401
 
 
-def test_grouped_xlsx_has_subtotals_and_slicers(client, make_user):
+def test_grouped_xlsx_is_a_pivot_with_slicers(client, make_user):
     import zipfile
     h = admin_headers(client, make_user)
     body = {"file_name": "Month", "title": "Month", "subtitle": "1–30 Nov", "rtl": False,
@@ -32,24 +32,25 @@ def test_grouped_xlsx_has_subtotals_and_slicers(client, make_user):
             "columns": ["Branch", "Area", "Sector", "Sales", "Target", "Ach.", "Sales", "Target", "Ach."],
             "kinds": ["text"] * 3 + ["num", "num", "pct"] * 2, "group_by": [2, 1],
             "ratios": [None] * 5 + [{"num": 3, "den": 4}] + [None] * 2 + [{"num": 6, "den": 7}],
-            "rows": [["B1", "A1", "S1", 90, 100, 90, 10, 20, 50], ["B2", "A1", "S1", 50, 40, 125, 5, 5, 100],
-                     ["B3", "A2", "S2", 30, 30, 100, 1, 2, 50], ["Total", "", "", 170, 170, 100, 16, 27, 59]], "total_last": True}
+            "rows": [["B1", "A1", "S1", 90, 100, 90, 10, 20, 50], ["B2", "A1", "S1", 50, None, None, 5, 5, 100],
+                     ["Total", "", "", 140, 100, 140, 15, 25, 60]], "total_last": True}
     r = client.post("/reports/xlsx", json=body, headers=h)
     assert r.status_code == 200
-    wb = load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["Summary", "Details"]
-    ws = wb["Summary"]
-    col_a = [c.value for c in ws["A"][8:]]
-    assert col_a == ["S1", "B1", "B2", "Total A1", "Total S1", "S2", "B3", "Total A2", "Total S2", "Grand total"]
-    assert ws["D12"].value == "=SUM(D10:D11)" and ws["F12"].value == '=IFERROR(D12/E12,"")'
-    assert ws["D18"].value == "=SUM(D13,D17)" and ws.row_dimensions[10].outlineLevel == 2
-    d = wb["Details"]
-    assert [c.value for c in d[18]][3:6] == ["Sales · Total", "Target · Total", "Ach. · Total"]
-    assert d["D17"].value == "=SUBTOTAL(109,Report[Sales · Total])" and d["A19"].value == "B1" and d["F19"].value == 0.9
     z = zipfile.ZipFile(io.BytesIO(r.content))
-    assert len([n for n in z.namelist() if n.startswith("xl/slicerCaches/")]) == 3
-    assert 'sourceName="Sector"' in z.read("xl/slicerCaches/slicerCache1.xml").decode()
-    assert "x15:slicerCaches" in z.read("xl/workbook.xml").decode()
+    wb = load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["Report", "Data"]
+    data = [[c.value for c in row] for row in wb["Data"].iter_rows()]
+    assert data[0] == ["Sector", "Area", "Branch", "Line", "Sales", "Target"]
+    assert data[1:] == [["S1", "A1", "B1", "Total", 90, 100], ["S1", "A1", "B1", "Cosmetics", 10, 20],
+                        ["S1", "A1", "B2", "Total", 50, None], ["S1", "A1", "B2", "Cosmetics", 5, 5]]  # the total row is left out
+    cache = z.read("xl/pivotCache/pivotCacheDefinition1.xml").decode()
+    assert 'refreshOnLoad="1"' in cache and "formula=\"IFERROR('Sales'/'Target',0)\"" in cache
+    table = z.read("xl/pivotTables/pivotTable1.xml").decode()
+    assert '<rowFields count="3"><field x="0"/><field x="1"/><field x="2"/></rowFields>' in table
+    assert '<colFields count="2"><field x="3"/><field x="-2"/></colFields>' in table and 'colGrandTotals="0"' in table
+    assert len([n for n in z.namelist() if n.startswith("xl/slicerCaches/")]) == 4
+    assert 'sourceName="Line"' in z.read("xl/slicerCaches/slicerCache4.xml").decode()
+    assert "<pivotCaches>" in z.read("xl/workbook.xml").decode()
     bad = {**body, "group_by": [3]}  # a number column cannot group
     assert client.post("/reports/xlsx", json=bad, headers=h).status_code == 422
 
