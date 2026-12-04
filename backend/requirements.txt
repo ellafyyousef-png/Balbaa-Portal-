@@ -14,3 +14,5 @@ python-calamine==0.10.0
 python-multipart==0.0.32
 ortools==9.15.6755
 tzdata==2025.3
+fpdf2==2.9.0
+uharfbuzz==0.57.0

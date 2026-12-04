@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LineKey, Overview, OverviewBranch, ReportFileRow, ReportSchedule, ReportSchedules, ReportTable, ScheduledReport, downloadReport, downloadReportFile,
+import { LineKey, Overview, OverviewBranch, ReportFileRow, ReportSchedule, ReportSchedules, ReportFormat, ReportTable, ScheduledReport, downloadReport, downloadReportFile,
   reportFiles, reportSchedules, salesOverview, switchSchedule } from "../api";
 import { Lang } from "../i18n";
 import { LoadingBody } from "../system/System";
@@ -78,6 +78,7 @@ export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: {
   const [bPeriod, setBPeriod] = useState("1");
   const [bLines, setBLines] = useState(() => LINES.map((_, i) => LINES.length === 1 || i < 2));
   const [building, setBuilding] = useState(false);
+  const [bFormat, setBFormat] = useState<ReportFormat>("xlsx");
   const loadFiles = () => { reportFiles().then((f) => { rememberFiles(f); setFiles(f); }).catch(() => setFiles((f) => f ?? { week: 0, week_at: [], files: [] })); };
   useEffect(loadFiles, []);
 
@@ -195,7 +196,7 @@ export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: {
       const label = i === 0 ? plain(range(lang, o.period.start, o.period.start, true)) : plain(periodName(lang, o.period.key));
       const file = t.customFile + "_" + label.replace(/\s+/g, "_");
       const lines = LINES.filter((_, j) => bLines[j]);
-      return downloadReport(makeTable(o, i === 0 ? "day" : "ach", lines, t.custom + " · " + periodOpts[i], file, true)).then(() => {
+      return downloadReport(makeTable(o, i === 0 ? "day" : "ach", lines, t.custom + " · " + periodOpts[i], file, true), true, bFormat).then(() => {
         toast(t.created(shownName(file))); loadFiles();
       });
     }).catch(() => toast(t.failed)).finally(() => setBuilding(false));
@@ -266,6 +267,11 @@ export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: {
             ))}</div>
           </fieldset>
           <div className="rp-bf">
+            <div role="group" aria-label={t.formatL}>
+              {([["xlsx", "Excel"], ["pdf", "PDF"]] as const).map(([f, label]) => (
+                <button key={f} type="button" className={"seg-btn" + (bFormat === f ? " on" : "")} aria-pressed={bFormat === f} onClick={() => setBFormat(f)}>{label}</button>
+              ))}
+            </div>
             <button type="button" className={"rp-create" + (noLines ? " off" : "")} disabled={noLines || building} onClick={build}>
               {building && <span className="spin" aria-hidden="true" />}{building ? t.creating : t.create}
             </button>
@@ -324,10 +330,11 @@ export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: {
         <label className="rp-search">{t.searchL}<input value={aq} onChange={(e) => setAq(e.target.value)} placeholder={t.searchPh} /></label>
         <div>
           {arch.map((f) => {
-            const name = nameIn(lang, f.name.replace(/\.xlsx$/, ""));
+            const pdf = f.name.endsWith(".pdf");
+            const name = nameIn(lang, f.name.replace(/\.(xlsx|pdf)$/, ""));
             return (
               <div key={f.id} className="rp-file">
-                <span aria-hidden="true" className="rp-ext">XLSX</span>
+                <span aria-hidden="true" className={"rp-ext" + (pdf ? " pdf" : "")}>{pdf ? "PDF" : "XLSX"}</span>
                 <span className="rp-fn"><b>{name}</b><span>{when(lang, f.created_at, t)} · {f.custom ? t.custom : kb(f.size)}</span></span>
                 <button type="button" aria-label={t.dlL(name)} onClick={() => { downloadReportFile(f).catch(() => toast(t.failed)); }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>

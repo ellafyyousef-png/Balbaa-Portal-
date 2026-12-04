@@ -273,7 +273,7 @@ export async function downloadTemplate(kind: string, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ---------- Reports (docs/api.md: POST /reports/xlsx): the screen builds the table, the server writes the file.
+// ---------- Reports (docs/api.md: POST /reports/xlsx, /reports/pdf): the screen builds the table, the server writes the file.
 export type ReportTable = {
   file_name: string; title: string; subtitle: string; rtl: boolean; groups: { label: string; span: number }[];
   columns: string[]; kinds: ("text" | "num" | "pct")[]; rows: (string | number | null)[][]; total_last: boolean; custom?: boolean;
@@ -297,17 +297,18 @@ function saveBlob(blob: Blob, name: string) {
 export async function downloadReportFile(f: ReportFileRow) {
   saveBlob(await fetchFile(`/reports/files/${f.id}`), f.name);
 }
-export async function downloadReport(table: ReportTable, save = true) {
+export type ReportFormat = "xlsx" | "pdf";
+export async function downloadReport(table: ReportTable, save = true, format: ReportFormat = "xlsx") {
   const token = getToken();
   let res: Response;
   try {
-    res = await fetch(BASE + "/reports/xlsx", { method: "POST", body: JSON.stringify(table),
+    res = await fetch(BASE + "/reports/" + format, { method: "POST", body: JSON.stringify(table),
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   } catch {
     throw new ApiError(0);
   }
   if (!res.ok) throw new ApiError(res.status);
-  if (save) saveBlob(await res.blob(), table.file_name + ".xlsx");
+  if (save) saveBlob(await res.blob(), table.file_name + "." + format);
 }
 
 export async function sampleSalesFile(): Promise<File> {
