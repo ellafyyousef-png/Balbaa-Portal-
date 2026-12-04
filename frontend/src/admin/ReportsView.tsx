@@ -56,14 +56,15 @@ function nameIn(lang: Lang, name: string): string {
 
 // Ready-made reports from the Reports board. Each one is built here from /sales/overview (the same numbers as
 // the dashboards, in the viewer's language and scope) and the server only writes the Excel file.
-const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
+const ALL_LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
 type Key = "month" | "quarter" | "compare";
 const KEYS: { key: Key; cat: number }[] = [{ key: "month", cat: 1 }, { key: "quarter", cat: 1 }, { key: "compare", cat: 2 }];
 const plain = (s: string) => s.replace(/[⁦-⁩]/g, "");
 const pctOf = (a: number, b: number | null) => (b ? (a / b) * 100 : null);
 const band = (p: number | null) => (p === null ? "p-mute" : p >= 100 ? "p-good" : p >= 90 ? "p-warn" : "p-bad");
 
-export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: string) => void }) {
+// lines: the sales lines this viewer may see (the beauty roles see the beauty line only).
+export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: { lang: Lang; toast: (m: string) => void; lines?: LineKey[] }) {
   const t = reportsText(lang);
   const ar = lang === "ar";
   const [raw, setRaw] = useState<{ month: Overview; quarter: Overview } | null>(reportsReady);
@@ -74,7 +75,7 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   const [files, setFiles] = useState<{ week: number; week_at: string[]; files: ReportFileRow[] } | null>(filesReady);
   const [aq, setAq] = useState("");
   const [bPeriod, setBPeriod] = useState("1");
-  const [bLines, setBLines] = useState([true, true, false, false]);
+  const [bLines, setBLines] = useState(() => LINES.map((_, i) => LINES.length === 1 || i < 2));
   const [building, setBuilding] = useState(false);
   const loadFiles = () => { reportFiles().then((f) => { rememberFiles(f); setFiles(f); }).catch(() => setFiles((f) => f ?? { week: 0, week_at: [], files: [] })); };
   useEffect(loadFiles, []);
