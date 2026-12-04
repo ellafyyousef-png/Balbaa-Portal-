@@ -229,7 +229,9 @@
 .rp-lines > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .rp-lines label { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-radius: 10px; background: #F6F5F9; font-size: 13px; cursor: pointer; }
 .rp-lines input { width: 18px; height: 18px; margin: 0; accent-color: #16161A; }
-.rp-bf { display: flex; justify-content: flex-end; }
+.rp-bf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.rp-bf [role="group"] { background: #F1F0F5; }
+.rp-bf [role="group"] .seg-btn { height: 36px; min-height: 36px; padding: 0 12px; border-radius: 10px; }
 .rp-create { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 500; background: #16161A; color: #FFFFFF; cursor: pointer; }
 .rp-create.off { background: #E2E1E8; color: #55555F; cursor: not-allowed; }
 .rp-create .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #FFFFFF; animation: spin .8s linear infinite; }
@@ -248,6 +250,7 @@
 .rp-search input { height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D9D8E0; border-radius: 10px; font-size: 13px; color: #16161A; }
 .rp-file { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid #F4F3F7; }
 .rp-ext { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 10px; font-weight: 600; flex: none; background: #E6F4EA; color: #2F7D43; }
+.rp-ext.pdf { background: #FDECEA; color: #B42318; }
 .rp-fn { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .rp-fn b { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 .rp-fn span { font-size: 11px; color: #6E6E7A; }

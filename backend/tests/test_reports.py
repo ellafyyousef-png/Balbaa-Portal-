@@ -73,3 +73,19 @@ def test_schedule_runs_once(client, make_user, monkeypatch):
     assert [x["report"] for x in r["schedules"]] == ["month"]
     body["schedule"] = {"report": "quarter", "run": "2027-01-03"}
     assert client.post("/reports/xlsx", json=body, headers=h).status_code == 409  # switched off
+
+
+def test_table_to_pdf(client, make_user):
+    h = admin_headers(client, make_user)
+    body = {"file_name": "الملخص_الشهري_نوفمبر_2026", "title": "الملخص الشهري", "subtitle": "⁦1–20 نوفمبر⁩", "rtl": True,
+            "groups": [{"label": "", "span": 1}, {"label": "الإجمالي", "span": 2}],
+            "columns": ["الفرع", "المبيعات", "الإنجاز"], "kinds": ["text", "num", "pct"],
+            "rows": [["سموحة", 1200.4, -12.5], ["الإجمالي", 1200.4, None]], "total_last": True}
+    r = client.post("/reports/pdf", json=body, headers=h)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
+    assert "filename*=UTF-8''" in r.headers["content-disposition"] and 'filename="report.pdf"' in r.headers["content-disposition"]
+    f = client.get("/reports/files", headers=h).json()["files"][0]
+    assert f["name"] == "الملخص_الشهري_نوفمبر_2026.pdf" and f["size"] == len(r.content)
+    again = client.get(f"/reports/files/{f['id']}", headers=h)
+    assert again.content == r.content and again.headers["content-type"] == "application/pdf"
+    assert client.post("/reports/pdf", json=body).status_code == 401

@@ -1,6 +1,7 @@
 // Reports screen copy, from the owner's design (Reports2.dc.html). Only the ready-made reports the data can
 // already fill are listed (owner, 2026-12-03: target achievement and month comparison first), with the builder
 // and the recent files. Scheduling sends nothing (owner, 2026-12-04): a scheduled report is made into the recent files.
+// The builder writes Excel or PDF.
 const en = {
   title: "Reports",
   libL: "REPORT LIBRARY", libT: "Ready-made reports", catL: "Category", cats: ["All", "Monthly", "Comparison"],
@@ -20,7 +21,7 @@ const en = {
        pace: "Pace", ach: "Achievement", now: "This month", last: "Same days last month", change: "Change" },
   downloading: (f: string) => `Downloading ${f}`, failed: "Couldn’t create the file. Try again.",
   buildL: "BUILD A REPORT", buildT: "Pick a period and lines", periodL: "Period",
-  periods: (q: string) => ["Yesterday", "This month", "Last month", q], linesL: "Lines",
+  periods: (q: string) => ["Yesterday", "This month", "Last month", q], linesL: "Lines", formatL: "Format",
   create: "Create report", creating: "Creating…", pickLine: "Pick at least one line.", custom: "Custom report",
   customFile: "Custom", dayTarget: "Daily target", created: (f: string) => `Created ${f}`,
   filesTileL: "FILES THIS WEEK", filesTileSub: "Each part is one of the last 7 days. Filled days have files.",
@@ -54,7 +55,7 @@ const ar: typeof en = {
        pace: "المعدل", ach: "الإنجاز", now: "هذا الشهر", last: "نفس الأيام من الشهر الماضي", change: "التغير" },
   downloading: (f) => `جارٍ تنزيل ${f}`, failed: "تعذّر إنشاء الملف. حاول مرة أخرى.",
   buildL: "إنشاء تقرير", buildT: "اختر الفترة والبنود", periodL: "الفترة",
-  periods: (q) => ["أمس", "هذا الشهر", "الشهر الماضي", q], linesL: "البنود",
+  periods: (q) => ["أمس", "هذا الشهر", "الشهر الماضي", q], linesL: "البنود", formatL: "الصيغة",
   create: "إنشاء التقرير", creating: "جارٍ الإنشاء…", pickLine: "اختر بنداً واحداً على الأقل.", custom: "تقرير مخصص",
   customFile: "تقرير_مخصص", dayTarget: "التارجت اليومي", created: (f) => `تم إنشاء ${f}`,
   filesTileL: "ملفات هذا الأسبوع", filesTileSub: "كل جزء يوم من آخر 7 أيام، والملوّن فيه ملفات.",

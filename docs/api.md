@@ -207,3 +207,6 @@ The beauty screen. Lines: `cosmetics`, `must` (pieces) and `tsf` (Threesixfive, 
   - `PUT /reports/schedules/{report}` body `{on: bool}` → same shape. A schedule turned on mid-period starts at the next run.
   - The Reports screen makes each due run: `GET /sales/overview?period=..&through={through}`, then `POST /reports/xlsx`
     with `schedule: {report, run: due}`. A run already made (e.g. from a second tab) or switched off → 409, nothing saved.
+- `POST /reports/pdf` (any signed-in user): the same body as `/reports/xlsx`, written as a PDF (A4 landscape, font
+  Readex Pro). With `rtl` the Arabic is shaped and the first column sits on the right; headings repeat on every
+  page. Kept in recent files like the Excel ones (name ends in `.pdf`).

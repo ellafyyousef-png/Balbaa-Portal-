@@ -1,5 +1,5 @@
 """Reports screen: turns a table the screen already built (from /sales/overview, in the viewer's language and
-scope) into an Excel file. The numbers come from the same endpoint as the dashboards, so a report never
+scope) into an Excel or PDF file. The numbers come from the same endpoint as the dashboards, so a report never
 disagrees with what the screen shows."""
 import io
 from typing import Literal
@@ -20,9 +20,11 @@ from zoneinfo import ZoneInfo
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import ReportFile, ReportSchedule, User
+from app.report_pdf import table_pdf
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+TYPES = {".xlsx": XLSX, ".pdf": "application/pdf"}
 HEAD = PatternFill("solid", fgColor="F1F0F5")
 
 
@@ -98,8 +100,21 @@ def to_xlsx(t: Table, db: Session = Depends(get_db), user: User = Depends(get_cu
     ws.freeze_panes = ws.cell(head_row + 1, 2)
     buf = io.BytesIO()
     wb.save(buf)
-    name = t.file_name if t.file_name.endswith(".xlsx") else t.file_name + ".xlsx"
-    data = buf.getvalue()
+    return _keep(db, user, t, ".xlsx", buf.getvalue())
+
+
+@router.post("/pdf")
+def to_pdf(t: Table, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Response:
+    """The same table as /xlsx, written as a PDF (A4 landscape, Arabic shaped right to left when rtl)."""
+    if t.schedule:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Scheduled reports are made as Excel")
+    data = table_pdf(t.title, t.subtitle, t.rtl, [(g.label, g.span) for g in t.groups], t.columns, t.kinds, t.rows, t.total_last)
+    return _keep(db, user, t, ".pdf", data)
+
+
+def _keep(db: Session, user: User, t: Table, ext: str, data: bytes) -> Response:
+    """Saves the file in the user's recent files (the newest KEEP), then sends it."""
+    name = t.file_name if t.file_name.endswith(ext) else t.file_name + ext
     db.add(ReportFile(user_id=user.id, name=name, title=t.title, custom=t.custom, size=len(data), content=data))
     db.flush()
     old = select(ReportFile.id).where(ReportFile.user_id == user.id).order_by(ReportFile.id.desc()).offset(KEEP)
@@ -109,8 +124,9 @@ def to_xlsx(t: Table, db: Session = Depends(get_db), user: User = Depends(get_cu
 
 
 def _file(name: str, data: bytes) -> Response:
-    return Response(data, media_type=XLSX,
-                    headers={"Content-Disposition": "attachment; filename=\"report.xlsx\"; filename*=UTF-8''" + quote(name)})
+    ext = ".pdf" if name.endswith(".pdf") else ".xlsx"
+    return Response(data, media_type=TYPES[ext],
+                    headers={"Content-Disposition": f"attachment; filename=\"report{ext}\"; filename*=UTF-8''" + quote(name)})
 
 
 @router.get("/files")
