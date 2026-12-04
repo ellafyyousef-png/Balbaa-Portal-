@@ -46,3 +46,30 @@ def test_overview_through_and_day(client, make_user):
     d = client.get("/sales/overview?period=day", headers=h).json()
     assert d["period"]["start"] == d["period"]["end"] == "2026-11-02" and d["period"]["days"] == 30 and d["period"]["elapsed"] == 1
     assert [b["lines"]["total"]["sales"] for b in d["branches"] if b["name"] == "B1"] == [50.0]
+
+
+def test_schedule_runs_once(client, make_user, monkeypatch):
+    import datetime as dt
+    from app.routers import reports
+    h = admin_headers(client, make_user)
+    today = dt.date(2026, 12, 2)  # a Wednesday
+    monkeypatch.setattr(reports, "_today", lambda: today)
+    r = client.put("/reports/schedules/month", json={"on": True}, headers=h).json()
+    # Turned on after the 1st: the first file is for December, made on 1 January.
+    assert r["schedules"] == [{"report": "month", "next": "2027-01-01", "due": None, "through": None}]
+    client.put("/reports/schedules/quarter", json={"on": True}, headers=h)
+    today = dt.date(2027, 1, 3)  # Sunday
+    s = {x["report"]: x for x in client.get("/reports/schedules", headers=h).json()["schedules"]}
+    assert s["month"]["due"] == "2027-01-01" and s["month"]["through"] == "2026-12-31"
+    assert s["quarter"]["due"] == "2027-01-03" and s["quarter"]["through"] == "2027-01-02"
+    body = {"file_name": "Monthly_Summary_December_2026", "title": "Monthly summary", "columns": ["Branch"], "kinds": ["text"],
+            "rows": [["B1"]], "schedule": {"report": "month", "run": "2027-01-01"}}
+    assert client.post("/reports/xlsx", json=body, headers=h).status_code == 200
+    assert client.post("/reports/xlsx", json=body, headers=h).status_code == 409  # a second tab
+    assert len(client.get("/reports/files", headers=h).json()["files"]) == 1
+    s = {x["report"]: x for x in client.get("/reports/schedules", headers=h).json()["schedules"]}
+    assert s["month"]["due"] is None and s["month"]["next"] == "2027-02-01" and s["quarter"]["due"] == "2027-01-03"
+    r = client.put("/reports/schedules/quarter", json={"on": False}, headers=h).json()
+    assert [x["report"] for x in r["schedules"]] == ["month"]
+    body["schedule"] = {"report": "quarter", "run": "2027-01-03"}
+    assert client.post("/reports/xlsx", json=body, headers=h).status_code == 409  # switched off

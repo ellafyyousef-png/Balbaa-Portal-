@@ -216,3 +216,16 @@ class AppSetting(Base):
     key: Mapped[str] = mapped_column(String(50), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ReportSchedule(Base):
+    """A ready-made report a user turned on to be made automatically. No sending: the file lands in the user's
+    "Recent files". report: month (on the 1st, for the month just ended) | quarter (each Sunday, quarter to Saturday).
+    since: the day it was turned on (Cairo); last_run: the newest run that already has its file."""
+    __tablename__ = "report_schedules"
+    __table_args__ = (UniqueConstraint("user_id", "report"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    report: Mapped[str] = mapped_column(String(20))
+    since: Mapped[dt.date] = mapped_column(Date)
+    last_run: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
