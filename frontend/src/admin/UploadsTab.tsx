@@ -4,7 +4,7 @@ import { Result, Wired, uploads, useUploads } from "./uploadStore";
 import { translit } from "../translit";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
-import { clock, day, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
+import { clock, day, hourText, fmtN, iso, money, periodsLabel, range, todayIso, weekdayShort, when } from "./format";
 import { AdminText, Kind, adminText } from "./text";
 
 const KINDS: Kind[] = ["sales", "branches", "targets", "users", "sellers"];
@@ -58,7 +58,7 @@ export default function UploadsTab({ lang, data, todayIn, late, deadline, onChan
               <span className="up-d">{t.upD}</span>
             </div>
             {todayIn !== null && (
-              <span className={"today " + (todayIn ? "p-good" : late ? "p-warn" : "p-mute")}>{todayIn ? t.todayDone : late ? t.todayMissing : t.todayWait(clock(lang, new Date(2000, 0, 1, deadline)))}</span>
+              <span className={"today " + (todayIn ? "p-good" : late ? "p-warn" : "p-mute")}>{todayIn ? t.todayDone : late ? t.todayMissing : t.todayWait(hourText(lang, deadline))}</span>
             )}
           </div>
 
