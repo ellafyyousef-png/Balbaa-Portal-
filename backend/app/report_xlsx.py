@@ -270,7 +270,7 @@ def _q(name: str) -> str:
     return "'" + name.replace("'", "''") + "'"
 
 
-def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> bytes:
+def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list], use_calc=True, use_slicers=True) -> bytes:
     lead, lines, per = plan
     tx = TEXT[t.rtl]
     n_text = lead + 1  # sector, area, branch ... and the line
@@ -299,6 +299,8 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
         if t.kinds[i] == "pct" and r and r.num in per and r.den in per:
             a, b = _q(t.columns[r.num]), _q(t.columns[r.den])
             calc.append((t.columns[i], f"IFERROR({a}/{b}{'-1' if r.change else ''},0)"))
+    if not use_calc:
+        calc = []
     for name, f in calc:
         fields.append(f'<cacheField name={quoteattr(name + " ")} numFmtId="0" formula={quoteattr(f)} databaseField="0"/>')
     records = "".join("<r>" + "".join(f'<x v="{shared[j].index(str(r[j]))}"/>' for j in range(n_text))
@@ -348,8 +350,8 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
         f'compact="0" compactData="0" outline="1" outlineData="1" multipleFieldFilters="0" colGrandTotals="0">'
         f'<location ref="A{top}:{col_letter(lead + len(dfs) * len(lines))}{top + 2 + len(out)}" firstHeaderRow="1" firstDataRow="2" firstDataCol="{lead}"/>'
         f'<pivotFields count="{len(pf)}">{"".join(pf)}</pivotFields>'
-        f'<rowFields count="{line_f}">' + "".join(f'<field x="{j}"/>' for j in range(line_f)) + '</rowFields>'
-        f'<colFields count="2"><field x="{line_f}"/><field x="-2"/></colFields>'
+        f'<rowFields count="{line_f}">' + "".join(f'<field x="{j}"/>' for j in range(line_f)) + '</rowFields><rowItems count="1"><i t="grand"><x/></i></rowItems>'
+        f'<colFields count="2"><field x="{line_f}"/><field x="-2"/></colFields><colItems count="1"><i/></colItems>'
         f'<dataFields count="{len(dfs)}">{"".join(dfs)}</dataFields>'
         f'<pivotTableStyleInfo name="PivotStyleMedium2" showRowHeaders="1" showColHeaders="1" showRowStripes="0" '
         f'showColStripes="0" showLastColumn="1"/></pivotTableDefinition>').encode()
@@ -359,7 +361,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
         'Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>').encode()
 
     # slicers: every text field, the line last
-    slicer_fields = list(range(n_text))
+    slicer_fields = list(range(n_text)) if use_slicers else []
     defined, caches, anchors, wb_rels = "", [], "", text("xl/_rels/workbook.xml.rels")
     width = 3 if len(slicer_fields) <= 3 else 2
     for k, j in enumerate(slicer_fields, 1):
@@ -386,7 +388,8 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
             f'<spPr><a:prstGeom xmlns:a="{A}" prst="rect"><a:avLst/></a:prstGeom></spPr><txBody><a:bodyPr xmlns:a="{A}"/>'
             f'<a:p xmlns:a="{A}"><a:r><a:t>{escape(tx["fallback"])}</a:t></a:r></a:p></txBody></sp></mc:Fallback>'
             f'</mc:AlternateContent><clientData/></twoCellAnchor>')
-    files["xl/slicers/slicer1.xml"] = (
+    if slicer_fields:
+        files["xl/slicers/slicer1.xml"] = (
         f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<slicers xmlns="{X14}" xmlns:mc="{MC}" mc:Ignorable="x" xmlns:x="{X}">'
         + "".join(f'<slicer name={quoteattr(names[j])} cache="Slicer_{k}" caption={quoteattr(names[j])} rowHeight="225425" '
                   f'style="SlicerStyleLight1"/>' for k, j in enumerate(slicer_fields, 1)) + "</slicers>").encode()
@@ -395,26 +398,29 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
                                                   '2006/relationships/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition1.xml"/></Relationships>')
     files["xl/_rels/workbook.xml.rels"] = wb_rels.encode()
     wb = text("xl/workbook.xml")
-    wb = wb.replace("</definedNames>", defined + "</definedNames>") if "</definedNames>" in wb else \
+    if slicer_fields:
+        wb = wb.replace("</definedNames>", defined + "</definedNames>") if "</definedNames>" in wb else \
         wb.replace("</sheets>", f"</sheets><definedNames>{defined}</definedNames>")
     wb = re.sub(r"(<calcPr[^>]*/>)", rf'\1<pivotCaches><pivotCache xmlns:r="{R}" cacheId="1" r:id="rIdPivotCache1"/></pivotCaches>', wb)
-    wb = wb.replace("</workbook>", f'<extLst><ext uri="{{BBE1A952-AA13-448e-AADC-164F8A28A991}}" xmlns:x14="{X14}">'
+    if slicer_fields:
+        wb = wb.replace("</workbook>", f'<extLst><ext uri="{{BBE1A952-AA13-448e-AADC-164F8A28A991}}" xmlns:x14="{X14}">'
                                    f'<x14:slicerCaches xmlns:r="{R}">{"".join(caches)}</x14:slicerCaches></ext></extLst></workbook>')
     files["xl/workbook.xml"] = wb.encode()
     rels = "xl/worksheets/_rels/sheet1.xml.rels"
     files[rels] = text(rels).replace("</Relationships>",
         '<Relationship Id="rIdPivot1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" '
-        'Target="/xl/pivotTables/pivotTable1.xml"/><Relationship Id="rIdSlicers" Type="http://schemas.microsoft.com/office/2007/'
-        'relationships/slicer" Target="/xl/slicers/slicer1.xml"/></Relationships>').encode()
-    files["xl/worksheets/sheet1.xml"] = text("xl/worksheets/sheet1.xml").replace(
+        'Target="/xl/pivotTables/pivotTable1.xml"/>' + ('<Relationship Id="rIdSlicers" Type="http://schemas.microsoft.com/office/2007/'
+        'relationships/slicer" Target="/xl/slicers/slicer1.xml"/>' if slicer_fields else "") + '</Relationships>').encode()
+    if slicer_fields:
+        files["xl/worksheets/sheet1.xml"] = text("xl/worksheets/sheet1.xml").replace(
         "</worksheet>", f'<extLst><ext uri="{{A8765BA9-456A-4dab-B4F3-ACF838C121DE}}" xmlns:x14="{X14}"><x14:slicerList>'
                         f'<x14:slicer xmlns:r="{R}" r:id="rIdSlicers"/></x14:slicerList></ext></extLst></worksheet>').encode()
     drawing = re.search(r'Target="/?(xl/drawings/drawing\d+\.xml)"', text(rels)).group(1)
     files[drawing] = text(drawing).replace("</wsDr>", anchors + "</wsDr>").encode()
     types = (''.join(f'<Override PartName="/xl/slicerCaches/slicerCache{k}.xml" ContentType="application/vnd.ms-excel.slicerCache+xml"/>'
                      for k in range(1, len(slicer_fields) + 1))
-             + '<Override PartName="/xl/slicers/slicer1.xml" ContentType="application/vnd.ms-excel.slicer+xml"/>'
-             '<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>'
+             + ('<Override PartName="/xl/slicers/slicer1.xml" ContentType="application/vnd.ms-excel.slicer+xml"/>' if slicer_fields else "")
+             + '<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>'
              '<Override PartName="/xl/pivotCache/pivotCacheRecords1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml"/>'
              '<Override PartName="/xl/pivotTables/pivotTable1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/>')
     files["[Content_Types].xml"] = text("[Content_Types].xml").replace("</Types>", types + "</Types>").encode()
