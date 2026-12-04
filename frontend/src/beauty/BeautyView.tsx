@@ -8,6 +8,7 @@ import { Lang } from "../i18n";
 import { day, headerDate, iso, throughDate } from "../admin/format";
 import { beautyText } from "./text";
 import { LoadingBody } from "../system/System";
+import UserSettings, { SettingsButton } from "../account/UserSettings";
 import "../admin/admin.css";
 import "../sales/sales.css";
 import "./beauty.css";
@@ -485,10 +486,12 @@ export function BeautyBody({ lang, setLang, user, onSignOut, frame }: {
   return frame(main, <>{toastEl}{drawerEl}</>, toast);
 }
 
-/** The beauty roles' own screen: side menu from the design plus BeautyBody. */
+/** The beauty roles' own screen: side menu from the design plus BeautyBody (or their own Settings page). */
 export default function BeautyView({ lang, setLang, user, onSignOut }: { lang: Lang; setLang: (l: Lang) => void; user: Me; onSignOut: () => void }) {
   const t = beautyText(lang);
   const ar = lang === "ar";
+  const [mine, setMine] = useState(false);
+  const roleName = t.roleNames[user.role] ?? user.role;
   return (
     <BeautyBody lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} frame={(main, overlay, toast) => (
       <div className="adm" dir={ar ? "rtl" : "ltr"} lang={lang}>
@@ -500,19 +503,20 @@ export default function BeautyView({ lang, setLang, user, onSignOut }: { lang: L
             </div>
             <nav className="side-nav">
               {t.nav.map((label, i) => (
-                <button key={i} type="button" className="hz" aria-current={i === 1 ? "page" : undefined} onClick={i === 1 ? undefined : () => toast(t.soonToast)}>
+                <button key={i} type="button" className="hz" aria-current={i === 1 && !mine ? "page" : undefined} onClick={i === 1 ? () => setMine(false) : () => toast(t.soonToast)}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
                   <span>{label}</span>{i !== 1 && <small>{t.soon}</small>}
                 </button>
               ))}
             </nav>
             <div style={{ flex: 1 }} />
+            <SettingsButton lang={lang} on={mine} onClick={() => setMine(true)} />
             <div className="side-me">
               <span className="side-av" aria-hidden="true">{initials(user.name)}</span>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{user.name}</b><span className="side-muted">{t.roleNames[user.role] ?? user.role}</span></div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{user.name}</b><span className="side-muted">{roleName}</span></div>
             </div>
           </aside>
-          <main className="adm-main sv">{main}</main>
+          <main className="adm-main sv">{mine ? <UserSettings lang={lang} setLang={setLang} user={user} roleName={roleName} onSignOut={onSignOut} toast={toast} /> : main}</main>
         </div>
         {overlay}
       </div>

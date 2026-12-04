@@ -11,6 +11,7 @@ import { salesText } from "./text";
 import "../admin/admin.css";
 import "./sales.css";
 import { LoadingBody } from "../system/System";
+import UserSettings, { SettingsButton } from "../account/UserSettings";
 
 const ICONS = [
   "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z",
@@ -46,7 +47,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   const line = useDeferredValue(lineSel);
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
-  const [page, setPage] = useState<"overview" | "reports">("overview");
+  const [page, setPage] = useState<"overview" | "reports" | "settings">("overview");
   const timer = useRef<number>();
   const [chip, setChip] = useState(-1); // -1 = whole scope; else index into the sector/area chips
   const [drawer, setDrawer] = useState(startList);
@@ -156,18 +157,18 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
             ))}
           </nav>
           <div style={{ flex: 1 }} />
+          <SettingsButton lang={lang} on={page === "settings"} onClick={() => { closeAll(); setPage("settings"); }} />
           <div className="side-me">
             <span className="side-av" aria-hidden="true">{initials(user.name)}</span>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{user.name}</b><span className="side-muted">{roleName}</span></div>
           </div>
         </aside>
         <main className="adm-main sv">
-          {head}
-          {body}
+          {page === "settings" ? <UserSettings lang={lang} setLang={setLang} user={user} roleName={roleName} onSignOut={onSignOut} toast={showToast} /> : <>{head}{body}</>}
         </main>
       </div>
       {toastEl}
-      {overlay}
+      {page !== "settings" && overlay}
     </div>
   );
 
