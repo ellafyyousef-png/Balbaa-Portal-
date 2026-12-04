@@ -503,8 +503,10 @@ def table_xlsx(t, now: dt.datetime) -> bytes:
     if plan:  # a PivotTable with slicers, the rows behind it on a second sheet
         ws.title = tx["report"]
         _head(ws, t, 8, t.title, now, tx["hint"])
-        for j in range(1, 30):
+        for j in range(1, plan[0] + len(plan[1]) * len(plan[2]) + 1):
             ws.column_dimensions[col_letter(j)].width = 20 if j <= plan[0] else 14
+        ws.freeze_panes = ws.cell(1, plan[0] + 1)  # sector, area and branch stay in view while scrolling across
+        wb.views[0].tabRatio = 250  # one visible tab: give the width to the horizontal scroll bar
         for r in range(7, PIVOT_ROW - 1):
             ws.row_dimensions[r].height = 18
         _page(ws, t, "")
