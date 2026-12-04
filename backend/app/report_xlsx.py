@@ -270,7 +270,7 @@ def _q(name: str) -> str:
     return "'" + name.replace("'", "''") + "'"
 
 
-def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list], use_calc=True, use_slicers=True) -> bytes:
+def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> bytes:
     lead, lines, per = plan
     tx = TEXT[t.rtl]
     n_text = lead + 1  # sector, area, branch ... and the line
@@ -299,8 +299,6 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list], use_ca
         if t.kinds[i] == "pct" and r and r.num in per and r.den in per:
             a, b = _q(t.columns[r.num]), _q(t.columns[r.den])
             calc.append((t.columns[i], f"IFERROR({a}/{b}{'-1' if r.change else ''},0)"))
-    if not use_calc:
-        calc = []
     for name, f in calc:
         fields.append(f'<cacheField name={quoteattr(name + " ")} numFmtId="0" formula={quoteattr(f)} databaseField="0"/>')
     records = "".join("<r>" + "".join(f'<x v="{shared[j].index(str(r[j]))}"/>' for j in range(n_text))
@@ -361,7 +359,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list], use_ca
         'Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>').encode()
 
     # slicers: every text field, the line last
-    slicer_fields = (list(range(n_text)) if use_slicers is True else list(use_slicers or []))
+    slicer_fields = list(range(n_text))
     defined, caches, anchors, wb_rels = "", [], "", text("xl/_rels/workbook.xml.rels")
     width = 3 if len(slicer_fields) <= 3 else 2
     for k, j in enumerate(slicer_fields, 1):
@@ -399,8 +397,10 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list], use_ca
     files["xl/_rels/workbook.xml.rels"] = wb_rels.encode()
     wb = text("xl/workbook.xml")
     if slicer_fields:
-        wb = wb.replace("</definedNames>", defined + "</definedNames>") if "</definedNames>" in wb else \
-        wb.replace("</sheets>", f"</sheets><definedNames>{defined}</definedNames>")
+        # openpyxl writes either <definedNames>..</definedNames> or an empty <definedNames/>; a second block corrupts the file
+        wb = wb.replace("<definedNames/>", f"<definedNames>{defined}</definedNames>") if "<definedNames/>" in wb else \
+            wb.replace("</definedNames>", defined + "</definedNames>") if "</definedNames>" in wb else \
+            wb.replace("</sheets>", f"</sheets><definedNames>{defined}</definedNames>")
     wb = re.sub(r"(<calcPr[^>]*/>)", rf'\1<pivotCaches><pivotCache xmlns:r="{R}" cacheId="1" r:id="rIdPivotCache1"/></pivotCaches>', wb)
     if slicer_fields:
         wb = wb.replace("</workbook>", f'<extLst><ext uri="{{BBE1A952-AA13-448e-AADC-164F8A28A991}}" xmlns:x14="{X14}">'

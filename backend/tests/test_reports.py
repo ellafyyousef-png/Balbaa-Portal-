@@ -50,7 +50,8 @@ def test_grouped_xlsx_is_a_pivot_with_slicers(client, make_user):
     assert '<colFields count="2"><field x="3"/><field x="-2"/></colFields>' in table and 'colGrandTotals="0"' in table
     assert len([n for n in z.namelist() if n.startswith("xl/slicerCaches/")]) == 4
     assert 'sourceName="Line"' in z.read("xl/slicerCaches/slicerCache4.xml").decode()
-    assert "<pivotCaches>" in z.read("xl/workbook.xml").decode()
+    book = z.read("xl/workbook.xml").decode()
+    assert "<pivotCaches>" in book and book.count("<definedNames") == 1  # a second block makes Excel refuse the file
     bad = {**body, "group_by": [3]}  # a number column cannot group
     assert client.post("/reports/xlsx", json=bad, headers=h).status_code == 422
 
