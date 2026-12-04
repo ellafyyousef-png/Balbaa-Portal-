@@ -86,7 +86,7 @@ def _columns_head(ws, t, row: int, names: list[str], groups: bool) -> None:
         x = ws.cell(row, i, v)
         x.font, x.fill, x.border = Font(name=FONT, bold=True, color="FFFFFF"), _fill(RED), BOX
         x.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    ws.row_dimensions[row].height = 30
+    ws.row_dimensions[row].height = 36
 
 
 def _put(ws, row: int, values: list, kinds: list[str], bold=False, bg: str | None = None, color=INK) -> None:
@@ -96,9 +96,11 @@ def _put(ws, row: int, values: list, kinds: list[str], bold=False, bg: str | Non
         if k == "num":
             x.number_format = NUM
         elif k == "pct":
-            x.number_format, x.alignment = PCT, Alignment(horizontal="center")
+            x.number_format = PCT
         if bg:
             x.fill = _fill(bg)
+        x.alignment = Alignment(horizontal="center" if k == "pct" else None, vertical="center", indent=0 if k == "pct" else 1)
+    ws.row_dimensions[row].height = 22
 
 
 def _value(v, kind: str):
@@ -132,7 +134,7 @@ def _widths(ws, t, names: list[str], rows: list[list]) -> None:
     for i in range(len(names)):
         w = max([len(str(names[i])) * 0.9] + [len(f"{v:,.0f}" if isinstance(v, (int, float)) else str(v)) for r in rows[:300]
                                              if i < len(r) and (v := r[i]) is not None])
-        ws.column_dimensions[col_letter(i + 1)].width = min(max(w + 3, 11 if i == 0 else 9), 32)
+        ws.column_dimensions[col_letter(i + 1)].width = min(max(w + 6, 16 if i == 0 else 13), 40)
 
 
 def _page(ws, t, title_rows: str) -> None:
