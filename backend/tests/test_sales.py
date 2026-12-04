@@ -53,3 +53,21 @@ def test_overview_scopes_targets_and_growth(client, make_user, db):
 def test_overview_needs_scope(client, make_user):
     make_user("300", Role.area_manager)
     assert client.get("/sales/overview", headers=headers(client, "300")).status_code == 403
+
+
+def test_overview_beauty_roles_get_beauty_lines_only(client, make_user):
+    h = admin_headers(client, make_user)
+    rows = [sale("B1", "2026/11/01", "1", 100), sale("B1", "2026/11/02", "2", 50)]
+    rows[0][13] = "Medical Cosmetics"
+    upload(client, h, "sales", xlsx(rows, SALES_HEADER))
+
+    make_user("400", Role.cosmetics_manager)
+    res = client.get("/sales/overview", headers=headers(client, "400")).json()
+    assert res["lines"] == ["cosmetics", "must"]
+    b1 = next(b for b in res["branches"] if b["name"] == "B1")
+    assert set(b1["lines"]) == {"must", "cosmetics"} and b1["lines"]["cosmetics"]["sales"] == 100.0
+    assert all(set(d) == {"date", "must", "cosmetics"} for d in res["daily"])
+    assert all(set(s["lines"]) == {"must", "cosmetics"} for s in res["sellers"])
+
+    make_user("401", Role.area_manager, area_id=1)
+    assert client.get("/sales/overview", headers=headers(client, "401")).json()["lines"] == ["total", "pushing", "must", "cosmetics"]

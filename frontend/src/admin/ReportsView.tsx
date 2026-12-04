@@ -172,12 +172,12 @@ export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: {
   const arch = (files?.files ?? []).filter((f) => !q || f.name.toLowerCase().includes(q) || f.title.toLowerCase().includes(q));
   const kb = (n: number) => t.kb(iso(lang, String(Math.max(1, Math.round(n / 1024)))));
 
-  // ---------- preview drawer: the total line, as in the design's sample
+  // ---------- preview drawer: the total line, as in the design's sample (beauty roles: their first line)
   let drawer = null;
   if (pv) {
     const o = src(pv), cmp = pv === "compare";
     const list = rows(o).map((b) => {
-      const l = b.lines.total;
+      const l = b.lines.total ?? b.lines[LINES[0]];
       if (cmp) {
         const g = l.last_same_days ? ((l.month_sales - l.last_same_days) / l.last_same_days) * 100 : null;
         return { key: b.row, name: b.name, a: fmt(l.month_sales), b: fmt(l.last_same_days), p: g === null ? null : g + 100, c: g === null ? "—" : pctTxt(g, true) };
