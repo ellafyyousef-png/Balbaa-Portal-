@@ -48,6 +48,12 @@ export function range(lang: Lang, from: string | null, to: string | null, withYe
 const hhmm = (lang: Lang, d: Date) => iso(lang, String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"));
 export const clock = hhmm;
 
+/** A whole hour with morning/evening spelled out: '9:00 صباحاً' / '9:00 AM', '9:00 مساءً' / '9:00 PM'. */
+export function hourText(lang: Lang, h: number): string {
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return iso(lang, h12 + ":00") + " " + (lang === "ar" ? (h < 12 ? "صباحاً" : h === 12 ? "ظهراً" : "مساءً") : (h < 12 ? "AM" : "PM"));
+}
+
 // History 'When': 'Today 08:40', 'Yesterday 08:55', 'Thu 09:02', '1 Nov 10:12'
 export function when(lang: Lang, at: string, words: { today: string; yesterday: string }): string {
   // A time without a zone (SQLite) is UTC on the server.
