@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.area_names import area_labels
 from app.audit import log
 from app.db import get_db
 from app.importers import MIN_PASSWORD
@@ -125,6 +126,7 @@ def pending(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> 
         .where(PasswordRequest.status == "pending").order_by(PasswordRequest.created_at)
     ).all()
     out = []
+    areas = area_labels(db) if rows else {}
     for r, u in rows:
         if _aware(r.created_at) < since:
             continue
@@ -133,7 +135,8 @@ def pending(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> 
             sid = getattr(u, f"{level}_id")
             if sid is not None:
                 obj = db.get(model, sid)
-                scope = {"level": level, "name": obj.name if obj else ""}
+                name = areas.get(sid, "") if level == "area" else (obj.name if obj else "")
+                scope = {"level": level, "name": name}
                 break
         out.append({"id": r.id, "code": u.employee_code, "name": u.name, "role": u.role.value, "scope": scope,
                     "at": _aware(r.created_at).isoformat()})

@@ -10,6 +10,7 @@ from sqlalchemy import String, and_, case, cast, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import GLOBAL_ROLES, Area, Branch, BranchMove, Role, SalesLine, Sector, User
+from app.area_names import area_labels
 
 DAY = dt.timedelta(days=1)
 
@@ -102,7 +103,8 @@ class Scope:
 
 def scope(db: Session, user: User) -> Scope:
     sector_of = dict(db.execute(select(Area.id, Area.sector_id)).all())
-    areas = {a.id: (a.name, a.sector_id) for a in db.scalars(select(Area))}
+    labels = area_labels(db)
+    areas = {a.id: (labels[a.id], a.sector_id) for a in db.scalars(select(Area))}
     sectors = dict(db.execute(select(Sector.id, Sector.name)).all())
     names = dict(db.execute(select(Branch.id, Branch.name)).all())
     segs: list[Segment] = []

@@ -109,6 +109,8 @@ sale invoices), `items` (sale lines; returns left out of both), and `lines.<line
 `last_same_days`. The screen works out share of branch, AVT (total / invoices), NOI/T (items / invoices) and growth.
 Line rules (owner, 2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (counted in pieces);
 cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
+`lines`: the lines this user may see. Beauty roles (cosmetics_manager, supervisor) get `["cosmetics", "must"]` only;
+the other line keys are left out of `branches`, `daily` and `sellers` for them.
 
 ## Admin › Users tab: `/admin/accounts` (admin only)
 - `GET /admin/accounts` → `users` (`code`, `name`, `role`, `active`, `scope` = `{level, id, name}` or null, `issue` =
@@ -120,9 +122,13 @@ cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برف�
 - `DELETE /admin/accounts/{code}` → 204. Upload history keeps the file with no uploader. 409 if the user has recorded decisions (switch them off instead).
 An admin can't remove their own admin role, switch themselves off or delete themselves (422).
 
+Area names: every response shows an area by its active area manager's name (`app/area_names.py`), and the stored
+area name only when the area has no manager. Uploaded sheets still match areas by the stored name.
+
 ## Admin › Branches tab: `/admin/structure` (admin only)
 - `GET /admin/structure?month=YYYY-MM` → `months` (the 3 months up to the newest sales day), `month`, `sectors`
-  (→ `areas` → `branches`: `id`, `code`, `name`, `target` = month total-line target or null, `has_sales`), and
+  (→ `areas`: `id`, `name`, `manager` = the active area manager's name or null → `branches`: `id`, `code`, `name`, `target` = month total-line target or null, `has_sales`,
+  `manager` = the active branch manager's name or null), and
   `unlisted`: names the sales importer couldn't match (`name`, `files`, `last_file`, `last_date`), minus names that are branches now.
 - `POST /admin/structure/branches` `{code, name, area_id}` → 201. 409 if the code or name is used.
 - `PATCH /admin/structure/branches/{id}` `{code, name}`.
