@@ -96,6 +96,8 @@ sale invoices), `items` (sale lines; returns left out of both), and `lines.<line
 `last_same_days`. The screen works out share of branch, AVT (total / invoices), NOI/T (items / invoices) and growth.
 Line rules (owner, 2026-11-30): pushing = القسم "pushing list"; must = القسم "cosmo must sales" (counted in pieces);
 cosmetics = فئة التصنيف one of: medical cosmetics, صبغات, برفان, مستحضرات تجميل, مستلزمات اطفال.
+`lines`: the lines this user may see. Beauty roles (cosmetics_manager, supervisor) get `["cosmetics", "must"]` only;
+the other line keys are left out of `branches`, `daily` and `sellers` for them.
 
 ## Admin › Users tab: `/admin/accounts` (admin only)
 - `GET /admin/accounts` → `users` (`code`, `name`, `role`, `active`, `scope` = `{level, id, name}` or null, `issue` =
@@ -185,3 +187,10 @@ The beauty screen. Lines: `cosmetics`, `must` (pieces) and `tsf` (Threesixfive, 
   rtl, groups: [{label, span}], columns: [..], kinds: ["text"|"num"|"pct"], rows: [[..]], total_last}`. The
   screen builds the table from `GET /sales/overview` in the viewer's language and scope, so a report matches the
   dashboards; `pct` values are percents (87.5 = 87.5%). Returns the .xlsx with the name in `filename*`.
+- Scheduled reports (nothing is sent anywhere; the file lands in the user's recent files):
+  - `GET /reports/schedules` → `{today, schedules: [{report: "month"|"quarter", next, due, through}]}`. `month` runs
+    on the 1st for the month just ended; `quarter` runs each Sunday, quarter to Saturday. Days are Cairo days.
+    `due` is the run date when a file is owed (only the newest missed run), `through` the last day it covers.
+  - `PUT /reports/schedules/{report}` body `{on: bool}` → same shape. A schedule turned on mid-period starts at the next run.
+  - The Reports screen makes each due run: `GET /sales/overview?period=..&through={through}`, then `POST /reports/xlsx`
+    with `schedule: {report, run: due}`. A run already made (e.g. from a second tab) or switched off → 409, nothing saved.

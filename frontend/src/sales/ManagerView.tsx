@@ -1,5 +1,6 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
+import ReportsView from "../admin/ReportsView";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { englishCopy } from "../translit";
 import { Period, usePeriodData } from "../usePeriodData";
@@ -10,6 +11,7 @@ import { salesText } from "./text";
 import "../admin/admin.css";
 import "./sales.css";
 import { LoadingBody } from "../system/System";
+import UserSettings, { SettingsButton } from "../account/UserSettings";
 
 const ICONS = [
   "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z",
@@ -19,7 +21,7 @@ const ICONS = [
   "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5",
 ];
 const SPARK = "M12 3l1.9 5.6L19.5 10.5 13.9 12.4 12 18l-1.9-5.6L4.5 10.5l5.6-1.9z";
-const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
+const ALL_LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
 const UNIT: Record<LineKey, "egp" | "pcs"> = { total: "egp", pushing: "egp", must: "pcs", cosmetics: "egp" };
 type Sort = "pace" | "sales" | "left";
 type SSort = "sales" | "growth" | "avt" | "noi";
@@ -42,9 +44,10 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   const [period, setPeriod] = useState<Period>("month");
   const [lineSel, setLine] = useState<LineKey>("total");
   // The button changes at once; the branch list and charts follow right after without holding up the click.
-  const line = useDeferredValue(lineSel);
+  const lineLater = useDeferredValue(lineSel);
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
+  const [page, setPage] = useState<"overview" | "reports" | "settings">("overview");
   const timer = useRef<number>();
   const [chip, setChip] = useState(-1); // -1 = whole scope; else index into the sector/area chips
   const [drawer, setDrawer] = useState(startList);
@@ -146,32 +149,38 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
           </div>
           <nav className="side-nav">
             {t.nav.map((label, i) => (
-              <button key={i} type="button" className="hz" aria-current={i === 0 ? "page" : undefined} onClick={i === 0 ? undefined : i === 1 ? openList : () => showToast(t.soonToast)}>
+              <button key={i} type="button" className="hz" aria-current={(i === 0 && page === "overview") || (i === 4 && page === "reports") ? "page" : undefined}
+                onClick={i === 0 ? () => setPage("overview") : i === 1 ? () => { setPage("overview"); openList(); } : i === 4 ? () => setPage("reports") : () => showToast(t.soonToast)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
-                <span>{label}</span>{i > 1 && <small>{t.soon}</small>}
+                <span>{label}</span>{(i === 2 || i === 3) && <small>{t.soon}</small>}
               </button>
             ))}
           </nav>
           <div style={{ flex: 1 }} />
+          <SettingsButton lang={lang} on={page === "settings"} onClick={() => { closeAll(); setPage("settings"); }} />
           <div className="side-me">
             <span className="side-av" aria-hidden="true">{initials(user.name)}</span>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}><b>{user.name}</b><span className="side-muted">{roleName}</span></div>
           </div>
         </aside>
         <main className="adm-main sv">
-          {head}
-          {body}
+          {page === "settings" ? <UserSettings lang={lang} setLang={setLang} user={user} roleName={roleName} onSignOut={onSignOut} toast={showToast} /> : <>{head}{body}</>}
         </main>
       </div>
       {toastEl}
-      {overlay}
+      {page !== "settings" && overlay}
     </div>
   );
 
+  if (page === "reports" && !frame) return shell(<ReportsView lang={lang} toast={showToast} />);
   if (failed) return shell(<LoadingBody lang={lang} failed onRetry={load} />);
   if (!data) return shell(<LoadingBody lang={lang} percent={percent} />);
   if (!data.through || !data.period || !data.month) return shell(<section className="card sv-card"><p className="sv-muted">{t.noData}</p></section>);
 
+  // Beauty roles get the beauty lines only; start on the first line the server sent.
+  const LINES = data.lines ?? ALL_LINES;
+  const line = LINES.includes(lineLater) ? lineLater : LINES[0];
+  const lineOn = LINES.includes(lineSel) ? lineSel : LINES[0];
   const P = data.period, MO = data.month, q = P.kind === "quarter";
   const sel = chip >= 0 ? chipOpts[chip] : undefined;
   const rows = !sel ? allRows : allRows.filter((b) => (chipKind === "sector" ? b.sector_id : b.area_id) === sel.id);
@@ -333,7 +342,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
       .concat([{ id: "team", title: t.taskTeam, sub: t.taskTeamSub, tag: t.tagToday, kind: 0 }])
     : byPace.slice(0, 2).filter((x) => x.m.pace < 100).map((x) => ({ id: "call-" + x.b.row, title: t.taskCall(x.b.name), sub: t.taskCallSub(fmt(x.m.perDay), unit, t.perWords[q ? 1 : 0]), tag: t.tagToday, kind: 0 }));
   if (!isBranch && weakest && weakest.m.pace < 100) auto.push({ id: "line-" + weakest.ln, title: t.taskLine(t.lines[weakest.ln]), sub: t.taskLineSub(pct(weakest.m.pace)), tag: t.tagToday, kind: 0 });
-  if (GLOBAL.includes(user.role) && rows.some((b) => b.lines!.total.target === null)) auto.push({ id: "review", title: t.taskReview, sub: t.taskReviewSub, tag: t.tagLater, kind: 1 });
+  if (GLOBAL.includes(user.role) && rows.some((b) => b.lines!.total && b.lines!.total.target === null)) auto.push({ id: "review", title: t.taskReview, sub: t.taskReviewSub, tag: t.tagLater, kind: 1 });
   // engine tasks replace the rule-based ones when the server has recommendations; ticking one records the decision
   const engine = recs && recs.items.length > 0;
   const decOf = (r: Rec) => decs.find((d) => d.branch_id === r.branch_id && d.line === r.line && d.action === r.action);
@@ -396,7 +405,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   // seller ranking, within the chosen scope (design: sellers card)
   const inScope = new Map(rows.map((b) => [b.row, b]));
   const sAll = (data.sellers ?? []).filter((x) => inScope.has(x.row)).map((x) => {
-    const b = inScope.get(x.row)!, f = x.lines[line], tot = x.lines.total.sales, bs = b.lines![line].sales;
+    const b = inScope.get(x.row)!, f = x.lines[line], tot = (x.lines.total ?? f).sales, bs = b.lines![line].sales;
     return { x, b, sales: f.sales, share: bs > 0 ? f.sales / bs * 100 : 0, inv: x.invoices, avt: x.invoices ? tot / x.invoices : 0,
       noi: x.invoices ? x.items / x.invoices : 0, g: f.last_same_days ? (f.month_sales / f.last_same_days - 1) * 100 : null };
   });
@@ -528,7 +537,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {allM.map((x) => {
-              const on = x.ln === lineSel, u = t.units[UNIT[x.ln]];
+              const on = x.ln === lineOn, u = t.units[UNIT[x.ln]];
               return (
                 <button key={x.ln} type="button" className={"sv-line" + (on ? " on" : "")} aria-pressed={on} onClick={() => { setLine(x.ln); setHover(-1); }}>
                   <span className="sv-between">

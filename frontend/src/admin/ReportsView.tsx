@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { LineKey, Overview, OverviewBranch, ReportFileRow, ReportTable, downloadReport, downloadReportFile, reportFiles, salesOverview } from "../api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LineKey, Overview, OverviewBranch, ReportFileRow, ReportSchedule, ReportSchedules, ReportTable, ScheduledReport, downloadReport, downloadReportFile,
+  reportFiles, reportSchedules, salesOverview, switchSchedule } from "../api";
 import { Lang } from "../i18n";
 import { LoadingBody } from "../system/System";
 import { salesText } from "../sales/text";
 import { englishCopy } from "../translit";
 import { useLoadPercent } from "../usePeriodData";
-import { iso, periodName, range, when } from "./format";
+import { day, dayMonth, iso, periodName, range, weekdayShort, when } from "./format";
 import { reportsText } from "./reportsText";
 import { filesReady, rememberFiles, reportsData, reportsReady } from "./reportsCache";
 import "./users.css";
@@ -56,14 +57,15 @@ function nameIn(lang: Lang, name: string): string {
 
 // Ready-made reports from the Reports board. Each one is built here from /sales/overview (the same numbers as
 // the dashboards, in the viewer's language and scope) and the server only writes the Excel file.
-const LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
+const ALL_LINES: LineKey[] = ["total", "pushing", "must", "cosmetics"];
 type Key = "month" | "quarter" | "compare";
 const KEYS: { key: Key; cat: number }[] = [{ key: "month", cat: 1 }, { key: "quarter", cat: 1 }, { key: "compare", cat: 2 }];
 const plain = (s: string) => s.replace(/[⁦-⁩]/g, "");
 const pctOf = (a: number, b: number | null) => (b ? (a / b) * 100 : null);
 const band = (p: number | null) => (p === null ? "p-mute" : p >= 100 ? "p-good" : p >= 90 ? "p-warn" : "p-bad");
 
-export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: string) => void }) {
+// lines: the sales lines this viewer may see (the beauty roles see the beauty line only).
+export default function ReportsView({ lang, toast, lines: LINES = ALL_LINES }: { lang: Lang; toast: (m: string) => void; lines?: LineKey[] }) {
   const t = reportsText(lang);
   const ar = lang === "ar";
   const [raw, setRaw] = useState<{ month: Overview; quarter: Overview } | null>(reportsReady);
@@ -74,7 +76,7 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   const [files, setFiles] = useState<{ week: number; week_at: string[]; files: ReportFileRow[] } | null>(filesReady);
   const [aq, setAq] = useState("");
   const [bPeriod, setBPeriod] = useState("1");
-  const [bLines, setBLines] = useState([true, true, false, false]);
+  const [bLines, setBLines] = useState(() => LINES.map((_, i) => LINES.length === 1 || i < 2));
   const [building, setBuilding] = useState(false);
   const loadFiles = () => { reportFiles().then((f) => { rememberFiles(f); setFiles(f); }).catch(() => setFiles((f) => f ?? { week: 0, week_at: [], files: [] })); };
   useEffect(loadFiles, []);
@@ -84,6 +86,22 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
     reportsData().then(setRaw).catch(() => setFailed(true));
   };
   useEffect(() => { if (!raw) load(); }, []);
+
+  // ---------- schedules: a due run is made here, once, from the data as it stood on the run's last day
+  const [sched, setSched] = useState<ReportSchedules | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const runDue = useRef<(s: ReportSchedule) => Promise<void>>();
+  const started = useRef(new Set<string>());
+  useEffect(() => { reportSchedules().then(setSched).catch(() => undefined); }, []);
+  useEffect(() => {
+    if (!raw?.month.through || !sched || !runDue.current) return;
+    const due = sched.schedules.filter((s) => s.due && !started.current.has(s.report + s.due));
+    if (!due.length) return;
+    due.forEach((s) => started.current.add(s.report + s.due));
+    const run = runDue.current;
+    due.reduce((p, s) => p.then(() => run(s).catch(() => undefined)), Promise.resolve())
+      .then(() => { loadFiles(); reportSchedules().then(setSched).catch(() => undefined); });
+  }, [raw, sched]);
   const percent = useLoadPercent(!raw && !failed, "reports");
   const data = useMemo(() => (raw && !ar ? englishCopy(raw) : raw), [raw, ar]);
   useEffect(() => {
@@ -105,7 +123,8 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   const src = (k: Key) => (k === "quarter" ? quarter : month);
   const rows = (o: Overview) => o.branches.filter((b): b is OverviewBranch & { lines: NonNullable<OverviewBranch["lines"]> } => !!b.lines);
   const toDate = (o: Overview, target: number | null) => (target === null ? null : (target * o.period!.elapsed) / o.period!.days);
-  const fileName = (k: Key) => t.reports[k].file + "_" + plain(periodName(lang, src(k).period!.key)).replace(/\s+/g, "_");
+  const fileFor = (k: Key, o: Overview) => t.reports[k].file + "_" + plain(periodName(lang, o.period!.key)).replace(/\s+/g, "_");
+  const fileName = (k: Key) => fileFor(k, src(k));
   const covers = (k: Key) => plain(range(lang, src(k).period!.start, src(k).through, true));
 
   // ---------- the Excel table. mode: achievement (month / quarter), compare (same days last month), day (one day)
@@ -136,6 +155,22 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   };
   const table = (k: Key) => makeTable(src(k), k === "compare" ? "cmp" : "ach", LINES, t.reports[k].name, fileName(k));
   const shownName = (f: string) => "\u2068" + f.replace(/_/g, " ") + "\u2069";
+  runDue.current = (s) => salesOverview(s.report, s.through!).then((o0) => {
+    const o = ar ? o0 : englishCopy(o0);
+    if (!o.period) return;
+    const file = fileFor(s.report, o);
+    return downloadReport({ ...makeTable(o, "ach", LINES, t.reports[s.report].name, file), schedule: { report: s.report, run: s.due! } }, false)
+      .then(() => toast(t.schedMade(shownName(file))));
+  });
+  const schedOf = (k: Key) => sched?.schedules.find((s) => s.report === k);
+  const nextTxt = (s: ReportSchedule) => (s.report === "month" ? dayMonth(lang, day(s.next)) : weekdayShort(lang, day(s.next)) + " " + dayMonth(lang, day(s.next)));
+  const flip = (k: ScheduledReport) => {
+    if (switching) return;
+    const on = !schedOf(k);
+    setSwitching(true);
+    switchSchedule(k, on).then((r) => { setSched(r); toast(t.schedToast(t.reports[k].name, on)); })
+      .catch(() => toast(t.schedFailed)).finally(() => setSwitching(false));
+  };
   const download = (k: Key) => {
     if (busy) return;
     setBusy(true);
@@ -171,12 +206,12 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
   const arch = (files?.files ?? []).filter((f) => !q || f.name.toLowerCase().includes(q) || f.title.toLowerCase().includes(q));
   const kb = (n: number) => t.kb(iso(lang, String(Math.max(1, Math.round(n / 1024)))));
 
-  // ---------- preview drawer: the total line, as in the design's sample
+  // ---------- preview drawer: the total line, as in the design's sample (beauty roles: their first line)
   let drawer = null;
   if (pv) {
     const o = src(pv), cmp = pv === "compare";
     const list = rows(o).map((b) => {
-      const l = b.lines.total;
+      const l = b.lines.total ?? b.lines[LINES[0]];
       if (cmp) {
         const g = l.last_same_days ? ((l.month_sales - l.last_same_days) / l.last_same_days) * 100 : null;
         return { key: b.row, name: b.name, a: fmt(l.month_sales), b: fmt(l.last_same_days), p: g === null ? null : g + 100, c: g === null ? "—" : pctTxt(g, true) };
@@ -242,6 +277,11 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
           <WeekRing lang={lang} at={files?.week_at ?? []} unit={t.filesUnit} label={t.ringL} />
           <span>{t.filesTileSub}</span>
         </section>
+        <section className="rp-tile rp-stile">
+          <span>{t.schedTileL}</span>
+          <b>{iso(lang, String(sched?.schedules.length ?? 0))}</b>
+          <span>{t.schedSub(KEYS.filter((r) => r.key !== "compare").length)}</span>
+        </section>
       </div>
       <div className="rp-row">
       <section className="card rp-lib">
@@ -256,8 +296,20 @@ export default function ReportsView({ lang, toast }: { lang: Lang; toast: (m: st
             const r = t.reports[key];
             return (
               <article key={key} className="rp-card">
-                <div className="rp-ch"><h3>{r.name}</h3><span>{t.onDemand}</span></div>
+                <div className="rp-ch"><h3>{r.name}</h3><span>{t.freq[key]}</span></div>
                 <p>{typeof r.desc === "function" ? r.desc(qName) : r.desc}</p>
+                {key !== "compare" && (() => {
+                  const s = schedOf(key);
+                  return (
+                    <label className="rp-sch">
+                      <span><b>{s ? t.schedOn : t.schedOff}</b><span>{s ? t.schedOnSub(nextTxt(s)) : t.schedOffSub}</span></span>
+                      <span className="us-switch">
+                        <input type="checkbox" role="switch" checked={!!s} disabled={!sched || switching} onChange={() => flip(key)} />
+                        <span aria-hidden="true" className="us-track" /><span aria-hidden="true" className="us-knob" />
+                      </span>
+                    </label>
+                  );
+                })()}
                 <div className="rp-btns">
                   <button type="button" className="rp-pv" onClick={() => setPv(key)}>{t.preview}</button>
                   <button type="button" className="rp-dl" disabled={busy} onClick={() => download(key)}>{t.download}</button>

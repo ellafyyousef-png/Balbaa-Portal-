@@ -32,3 +32,12 @@ def test_view_as_token_cannot_change(client, make_user):
     r = client.put("/auth/password", json={"current": "secret", "new": "newpass99"}, headers={"Authorization": "Bearer " + tok})
     assert r.status_code == 403
     assert login(client, "100", "secret").status_code == 200
+
+
+def test_managers_and_beauty_roles_change_own_password(client, make_user):
+    make_user("100", "branch_manager", branch_id=1)
+    make_user("200", "cosmetics_manager")
+    for code in ("100", "200"):
+        h = _auth(client, code)
+        assert client.put("/auth/password", json={"current": "secret", "new": "newpass99"}, headers=h).status_code == 204
+        assert login(client, code, "newpass99").status_code == 200
