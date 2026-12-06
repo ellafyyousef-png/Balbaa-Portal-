@@ -20,7 +20,7 @@ const en = {
   loading: "Loading…", loadFailed: "Couldn’t load the rules.", retry: "Try again",
   dlL: "DAILY UPLOAD", dlT: "Deadline for today’s sales file",
   dlD: "Before this hour a missing file is shown as due. After it, the Overview and the Daily upload tab show it as an issue.",
-  dlF: "Upload by", dlSave: "Save deadline", dlSaved: (h: string) => `Deadline set to ${h}`, dlDefault: (h: string) => `Original: ${h}`,
+  dlF: "Upload by", dlAmPmL: "Morning or evening", dlAm: "AM", dlPm: "PM", dlSave: "Save deadline", dlSaved: (h: string) => `Deadline set to ${h}`, dlDefault: (h: string) => `Original: ${h}`,
 };
 
 const ar: typeof en = {
@@ -44,7 +44,7 @@ const ar: typeof en = {
   loading: "جارٍ التحميل…", loadFailed: "تعذّر تحميل القواعد.", retry: "حاول مرة أخرى",
   dlL: "الرفع اليومي", dlT: "موعد رفع ملف مبيعات اليوم",
   dlD: "قبل هذه الساعة يظهر الملف الناقص على أنه في موعده. بعدها يظهر كمشكلة في النظرة العامة وفي تبويب الرفع اليومي.",
-  dlF: "الرفع حتى الساعة", dlSave: "حفظ الموعد", dlSaved: (h) => `تم ضبط الموعد على ${h}`, dlDefault: (h) => `الأصلي: ${h}`,
+  dlF: "الرفع حتى الساعة", dlAmPmL: "صباحاً أو مساءً", dlAm: "صباحاً", dlPm: "مساءً", dlSave: "حفظ الموعد", dlSaved: (h) => `تم ضبط الموعد على ${h}`, dlDefault: (h) => `الأصلي: ${h}`,
 };
 
 export const settingsText = (lang: "ar" | "en") => (lang === "ar" ? ar : en);

@@ -72,7 +72,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   // English mode: names from the data in English letters (the owner's choice, 2026-12-02).
   const en = lang === "en";
   const recs = useMemo(() => (en && recsRaw ? englishCopy(recsRaw) : recsRaw), [en, recsRaw]);
-  const decs = useMemo(() => (en ? englishCopy(decsRaw) : decsRaw), [en, decsRaw]);
+  const decs = decsRaw; // task notes stay exactly as the user typed them (no transliteration)
   useEffect(() => {
     // decision engine paused until the end of the project (owner, 2026-12-01): priorities use the design's rules.
     if (USE_ENGINE) recommend().then((r) => setRecs({ items: r.items, learned: r.learned_from })).catch(() => setRecs(null));

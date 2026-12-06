@@ -3,7 +3,7 @@ import { englishCopy } from "../translit";
 import { AdminOverview, LogRow, getAdminOverview, getChangeLog } from "../api";
 import { Lang } from "../i18n";
 import type { UploadData } from "./AdminPanel";
-import { clock, day, dayMonth, dayMonthYear, fmtN, iso, periodName, range, when } from "./format";
+import { clock, day, hourText, dayMonth, dayMonthYear, fmtN, iso, periodName, range, when } from "./format";
 import "./users.css";
 
 // Copy from the owner's design (AdminPanel.dc.html, tOverview). The design read files from a Drive folder;
@@ -50,7 +50,7 @@ const TX = {
     },
     ok: {
       today: ["ملف اليوم مرفوع", (d: string) => `الأرقام محدّثة حتى ${d}`] as const,
-      wait: ["لم يحن موعد ملف اليوم بعد", (h: string) => `يُرفع قبل الساعة ${h}`] as const,
+      wait: ["لم يحن موعد ملف اليوم بعد", (h: string) => `يُرفع قبل ${h}`] as const,
       users: ["حسابات المستخدمين سليمة", "الجميع يستطيع الدخول ويرى فروعه الصحيحة"] as const,
       targets: (m: string) => [`تارجت شهر ${m} مكتمل`, (b: string) => `كل الفروع لها تارجت · عدد الفروع: ${b}`] as const,
       unlisted: ["كل أسماء الفروع في المبيعات موجودة في القائمة", "كل المبيعات تُحسب لفروعها"] as const,
@@ -110,7 +110,7 @@ export default function OverviewTab({ lang, data, todayIn, late, deadline, refre
   const checks: { n: string; title: string; sub: string; tone: "bad" | "warn" | "ok" | "wait"; go: () => void }[] = [
     late ? { n: "!", title: t.iss.today[0], sub: t.iss.today[1], tone: "warn", go: () => goTo("uploads") }
       : todayIn ? { n: "✓", title: t.ok.today[0], sub: ov.through ? t.ok.today[1](dayMonth(lang, new Date(ov.through + "T00:00"))) : "", tone: "ok", go: () => goTo("uploads") }
-      : { n: "…", title: t.ok.wait[0], sub: t.ok.wait[1](clock(lang, new Date(2000, 0, 1, deadline))), tone: "wait", go: () => goTo("uploads") },
+      : { n: "…", title: t.ok.wait[0], sub: t.ok.wait[1](hourText(lang, deadline)), tone: "wait", go: () => goTo("uploads") },
     ov.users_with_issues > 0 ? { n: n(ov.users_with_issues), title: t.iss.users[0], sub: t.iss.users[1], tone: "bad", go: () => goTo("users") }
       : { n: "✓", title: t.ok.users[0], sub: t.ok.users[1], tone: "ok", go: () => goTo("users") },
     ov.no_target > 0 ? { n: n(ov.no_target), title: tg[0], sub: tg[1], tone: "bad", go: () => goTo("targets") }
