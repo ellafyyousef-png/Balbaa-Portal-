@@ -81,6 +81,14 @@ class SalesImport(Base):
     undone_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class Customer(Base):
+    """A customer from the sales sheet (كود العميل / اسم العميل): contracts, insurers, centers. No phones kept."""
+    __tablename__ = "customers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True)
+    name: Mapped[str | None] = mapped_column(String(255))
+
+
 class _SalesLineColumns:
     """The ERP sales columns, shared by live lines and lines a newer file replaced."""
     branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
@@ -101,6 +109,8 @@ class _SalesLineColumns:
     stock_packs: Mapped[int | None] = mapped_column(Integer)
     stock_parts: Mapped[int | None] = mapped_column(Integer)
     seller_name: Mapped[str | None] = mapped_column(String(150))
+    # Contract / insurer / center (e.g. "next care"); empty for walk-in customers.
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), index=True)
 
 
 class SalesLine(_SalesLineColumns, Base):

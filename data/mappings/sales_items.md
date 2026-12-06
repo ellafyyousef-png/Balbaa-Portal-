@@ -68,3 +68,8 @@ Net sales = sum of net_amount (المجموع) over all lines, returns included 
 
 ## Open questions for the owner
 1. Are there other sheets (purchases, full stock list, expiry)?
+
+## Customers (owner, 2026-12-06)
+كود العميل + اسم العميل are now kept (contracts, insurers, centers such as "next care") for the decision engine:
+a `customers` table (code unique, latest name wins) and `customer_id` on each sales line. Empty code = walk-in, stored as NULL.
+Phones (التليفونات المسجلة) and عميل تابع are still ignored. Both columns are optional; files uploaded before this change have no customers until re-uploaded.

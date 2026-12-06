@@ -11,7 +11,7 @@ from app.importers import (SheetError, import_branches, import_sales, import_sel
 from app import jobs
 from app.audit import log
 from app.templates import FILE_NAMES, sample_sales, template
-from app.models import Branch, Role, SalesImport, SalesLine, User
+from app.models import Branch, Customer, Role, SalesImport, SalesLine, User
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
@@ -143,6 +143,35 @@ def upload_template(kind: str, _: User = Depends(require_admin)) -> Response:
 def upload_sample(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> Response:
     """A small sales file to try the preview with (never imported by the screen)."""
     return Response(sample_sales(db), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="sample_sales.xlsx"'})
+
+
+@router.get("/customers")
+def customers_summary(
+    top: int = Query(5, ge=1, le=50),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+) -> dict:
+    """Top customers (contracts, insurers, centers) per branch over all stored sales, with their usual monthly pull
+    (net ÷ months of data for that branch) and their last purchase day. Walk-in sales (no customer code) are left out."""
+    span = {b: (lo, hi) for b, lo, hi in db.execute(
+        select(SalesLine.branch_id, func.min(SalesLine.sale_date), func.max(SalesLine.sale_date)).group_by(SalesLine.branch_id))}
+    rows = db.execute(
+        select(SalesLine.branch_id, Customer.code, Customer.name, func.sum(SalesLine.net_amount),
+               func.count(distinct(SalesLine.invoice_no)), func.max(SalesLine.sale_date))
+        .join(Customer, Customer.id == SalesLine.customer_id)
+        .group_by(SalesLine.branch_id, Customer.code, Customer.name)).all()
+    names = dict(db.execute(select(Branch.id, Branch.name)).all())
+    by_branch: dict[int, list] = {}
+    for b, code, name, net, invoices, last in rows:
+        lo, hi = span[b]
+        months = max(1.0, ((hi - lo).days + 1) / 30.4)
+        by_branch.setdefault(b, []).append({
+            "code": code, "name": name, "net": round(float(net), 2), "invoices": invoices,
+            "monthly": round(float(net) / months, 2), "last_day": last})
+    return {"branches": [
+        {"branch_id": b, "branch": names.get(b), "from": span[b][0], "to": span[b][1],
+         "customers": sorted(c, key=lambda x: -x["net"])[:top]}
+        for b, c in sorted(by_branch.items(), key=lambda kv: names.get(kv[0]) or "")]}
 
 
 @router.get("/days")

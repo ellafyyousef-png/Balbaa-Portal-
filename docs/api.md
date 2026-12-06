@@ -90,6 +90,14 @@ History rows now carry `status` (`imported` | `replaced` | `undone`) and `can_un
 ## GET /admin/uploads/sample/sales (admin only)
 A small sales file for yesterday, 5 lines for each of the first 3 branches. The screen only previews it (`dry_run=true`) and never imports it.
 
+## GET /admin/uploads/customers?top=5 (admin only)
+Top customers (contracts, insurers, centers; walk-in left out) per branch over all stored sales.
+```json
+{"branches": [{"branch_id": 1, "branch": "B1", "from": "2026-10-01", "to": "2026-12-05",
+  "customers": [{"code": "C9", "name": "next care", "net": 45210.5, "invoices": 312, "monthly": 20550.2, "last_day": "2026-12-05"}]}]}
+```
+`monthly` = net ÷ months of data for that branch. Sales upload results also return `customers` (distinct codes) and `walk_in_rows`.
+
 ## GET /admin/uploads/days?end=2026-10-14&days=14 (admin only)
 How many branches have sales loaded on each day up to `end` (default today), oldest first:
 `{"total_branches": 15, "days": [{"date": "2026-10-01", "branches_loaded": 15}, ...]}`
