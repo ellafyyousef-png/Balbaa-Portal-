@@ -33,7 +33,7 @@ const ADMIN_NAV = 5;
 const SETTINGS_NAV = 6;
 const REPORTS_NAV = 4;
 const BEAUTY_NAV = 2; // opens the beauty screen inside the admin frame
-// Overview (0) and Branches (1) open the sales dashboard for all branches inside the admin frame; Branches opens its branch list.
+// Overview (0) and Branches (1) open the sales dashboard for all branches inside the admin frame; Branches opens the branch ranking page.
 const LIVE_NAV = (i: number) => i >= ADMIN_NAV || i <= BEAUTY_NAV || i === REPORTS_NAV;
 const TAB_KEYS = ["overview", "uploads", "users", "branches", "targets"] as const;
 type Tab = (typeof TAB_KEYS)[number];
@@ -153,8 +153,7 @@ export default function AdminPanel({ lang, setLang, user, onSignOut }:
 
         {nav === 0 || nav === 1 ? (
           <main className="adm-main sv">
-            <ManagerView key={nav} lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} list={nav === 1}
-              onListClose={() => setNav(0)} frame={(main, overlay) => <>{main}{overlay}</>} />
+            <ManagerView key={nav} lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} list={nav === 1} frame={(main, overlay) => <>{main}{overlay}</>} />
           </main>
         ) : nav === BEAUTY_NAV ? (
           <main className="adm-main sv">

@@ -57,6 +57,8 @@ const en = {
   saveFailed: "Couldn’t save. Try again.",
   lines: { total: "Total sales", pushing: "Pushing list", must: "Cosmo must sale", cosmetics: "Cosmetics" },
   units: { egp: "EGP", pcs: "pcs" },
+  rkViewL: "View", rkTabs: ["By line", "All lines"], rkSortL: "Rank by", rkSorts: ["Achievement", "Expected achievement", "Sales"],
+  rkExpL: "expected", rkExpShort: (p: string) => "Expected " + p, rkAchShort: (p: string) => p + " of target",
   noTarget: "No target", // not in design
   noData: "No sales loaded yet for your branches.", // not in design
   loading: "Loading", failed: "Couldn’t load the numbers.", retry: "Try again", // not in design
@@ -117,6 +119,8 @@ const ar: typeof en = {
   saveFailed: "تعذّر الحفظ. حاول مرة أخرى.",
   lines: { total: "إجمالي المبيعات", pushing: "Pushing list", must: "Cosmo must sale", cosmetics: "Cosmetics" },
   units: { egp: "ج.م", pcs: "قطعة" },
+  rkViewL: "طريقة العرض", rkTabs: ["حسب البند", "كل البنود معاً"], rkSortL: "الترتيب حسب", rkSorts: ["نسبة التحقيق", "التحقيق المتوقع", "المبيعات"],
+  rkExpL: "التحقيق المتوقع", rkExpShort: (p: string) => "المتوقع " + p, rkAchShort: (p: string) => p + " من التارجت",
   noTarget: "بلا تارجت",
   noData: "لا توجد مبيعات مرفوعة لفروعك حتى الآن.",
   loading: "جارٍ التحميل…", failed: "تعذّر تحميل الأرقام.", retry: "حاول مرة أخرى",
