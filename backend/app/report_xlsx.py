@@ -4,7 +4,6 @@ Grouped tables with one column group per sales line (the Reports screen's tables
 on one sheet (see _pivot_parts). Other tables get a summary sheet: logo and title, rows grouped by group_by with a
 formula total per group (folding with +/-), and percent columns coloured green from 100%, amber from 90%, red below."""
 import datetime as dt
-import math
 import io
 import re
 import zipfile
@@ -13,7 +12,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 from openpyxl import Workbook
 from openpyxl.drawing.image import Image
-from openpyxl.formatting.rule import DataBarRule, FormulaRule
+from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as col_letter
 from openpyxl.worksheet.properties import PageSetupProperties
@@ -110,24 +109,6 @@ def _ratio(t, i: int, cell) -> str | None:
     return f'=IFERROR({cell(r.num)}/{cell(r.den)}{"-1" if r.change else ""},"")'
 
 
-BAR_RED, BAR_AMBER, BAR_GREEN = "E0524A", "F2B830", "4BA75D"
-
-
-def _bars(ws, rng: str, a: str, is_pct: str) -> None:
-    """Achievement data bars (owner, 2026-12-04): red below 90%, amber from 90% to 95%, green above 95%.
-    Excel gives one colour per data bar rule, so three bar rules are chained with "stop if true" rules between them:
-    a cell stops after the colour it should show, and of the bars it reached Excel draws the last one."""
-    stop = lambda f: ws.conditional_formatting.add(rng, FormulaRule(formula=[f], stopIfTrue=True))
-    bar = lambda c: ws.conditional_formatting.add(rng, DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1,
-                                                                    color=c, showValue=True))
-    stop(f"NOT(AND(ISNUMBER({a}),{is_pct}))")
-    bar(BAR_RED)
-    stop(f"{a}<0.9")
-    bar(BAR_AMBER)
-    stop(f"{a}<=0.95")
-    bar(BAR_GREEN)
-
-
 def _colours(ws, t, first: int, last: int) -> None:
     for i, k in enumerate(t.kinds):
         if k != "pct" or last < first:
@@ -135,10 +116,10 @@ def _colours(ws, t, first: int, last: int) -> None:
         c = col_letter(i + 1)
         rng, a = f"{c}{first}:{c}{last}", f"{c}{first}"
         r = t.ratios[i] if i < len(t.ratios) else None
-        if not (r and r.change):
-            _bars(ws, rng, a, "TRUE")
-            continue
-        rules = ((f"AND(ISNUMBER({a}),{a}>=0)", "2E7D3E", "E7F3E9"), (f"AND(ISNUMBER({a}),{a}<0)", "B42318", "FBE9E7"))
+        rules = ((f"AND(ISNUMBER({a}),{a}>=0)", "2E7D3E", "E7F3E9"), (f"AND(ISNUMBER({a}),{a}<0)", "B42318", "FBE9E7")) if r and r.change else (
+            (f"AND(ISNUMBER({a}),{a}>=1)", "2E7D3E", "E7F3E9"),
+            (f"AND(ISNUMBER({a}),{a}>=0.9,{a}<1)", "8A6100", "FFF4D6"),
+            (f"AND(ISNUMBER({a}),{a}<0.9)", "B42318", "FBE9E7"))
         for f, fg, bg in rules:
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f], fill=_fill(bg), font=Font(color=fg, bold=True)))
 
@@ -269,8 +250,8 @@ def _pivot_data(ws, t, rows, plan) -> tuple[list[str], list[list]]:
     out = []
     for r in rows:
         for label, start in lines:
-            out.append([CONTROL.sub("", str(r[i])).strip() or "—" if r[i] is not None else "—" for i in order] + [CONTROL.sub("", label)] +
-                       [_num(r[start + i - lead]) for i in nums])
+            out.append([r[i] if r[i] not in (None, "") else "—" for i in order] + [label] +
+                       [r[start + i - lead] if isinstance(r[start + i - lead], (int, float)) else None for i in nums])
     for j, v in enumerate(names, 1):
         x = ws.cell(1, j, v)
         x.font, x.fill, x.border = Font(name=FONT, bold=True, color="FFFFFF"), _fill(RED), BOX
@@ -283,13 +264,6 @@ def _pivot_data(ws, t, rows, plan) -> tuple[list[str], list[list]]:
         ws.column_dimensions[col_letter(j)].width = 18 if j <= len(order) + 1 else 15
     ws.freeze_panes = "A2"
     return names, out
-
-
-def _num(v):
-    return float(v) if isinstance(v, (int, float)) and math.isfinite(v) else None
-
-
-CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
 def _q(name: str) -> str:
@@ -317,8 +291,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
         vals = [r[j] for r in out if r[j] is not None]
         blank = ' containsBlank="1"' if len(vals) < len(out) else ""
         if vals:
-            items = f'containsSemiMixedTypes="0" containsString="0"{blank} containsNumber="1" minValue="{min(vals)}" maxValue="{max(vals)}"' \
-                if not blank else f'containsString="0"{blank} containsNumber="1" minValue="{min(vals)}" maxValue="{max(vals)}"'
+            items = f'containsString="0"{blank} containsNumber="1" minValue="{min(vals)}" maxValue="{max(vals)}"'
         else:  # no value at all (e.g. no targets uploaded for a line): a blank-only field, as Excel writes it
             items = 'containsNonDate="0" containsString="0" containsBlank="1"'
         fields.append(f'<cacheField name={quoteattr(names[j])} numFmtId="0"><sharedItems {items}/></cacheField>')
@@ -362,32 +335,13 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
     pf += ['<pivotField dataField="1" compact="0" outline="0" dragToRow="0" dragToCol="0" dragToPage="0" showAll="0" '
            'defaultSubtotal="0"/>'] * len(calc)
     calc_at = {name: len(names) + k for k, (name, _) in enumerate(calc)}
-    dfs, pct_df = [], []
+    dfs = []
     for i in per:  # the values in the screen's order
         if t.kinds[i] == "num":
             dfs.append(f'<dataField name={quoteattr(t.columns[i] + " ")} fld="{n_text + nums.index(i)}" baseField="0" baseItem="0" numFmtId="3"/>')
         elif t.columns[i] in calc_at:
-            pct_df.append(len(dfs))
             dfs.append(f'<dataField name={quoteattr(t.columns[i] + "  ")} fld="{calc_at[t.columns[i]]}" baseField="0" baseItem="0" numFmtId="10"/>')
     top = PIVOT_ROW
-    # Achievement bars tied to the PivotTable (Excel drops cell formatting inside a PivotTable when it refreshes):
-    # the same chain as _bars, scoped to "all cells showing" each percent value.
-    first = top + 3  # a caption row, then two heading rows: the lines, then the value names
-    cols = [lead + k * len(dfs) + d for k in range(len(lines)) for d in pct_df]
-    sqref = " ".join(f"{col_letter(c + 1)}{first}:{col_letter(c + 1)}{first + len(out) * 2}" for c in cols)
-    a = f"{col_letter(cols[0] + 1)}{first}" if cols else "A1"
-    chain = [("stop", f"NOT(ISNUMBER({a}))"), ("bar", BAR_RED), ("stop", f"{a}<0.9"), ("bar", BAR_AMBER), ("stop", f"{a}<=0.95"),
-             ("bar", BAR_GREEN)]
-    rules = "".join(f'<cfRule type="expression" priority="{n}" stopIfTrue="1"><formula>{escape(v)}</formula></cfRule>' if k == "stop" else
-                    f'<cfRule type="dataBar" priority="{n}"><dataBar><cfvo type="num" val="0"/><cfvo type="num" val="1"/>'
-                    f'<color rgb="FF{v}"/></dataBar></cfRule>' for n, (k, v) in enumerate(chain, 1))
-    area = (f'<pivotAreas count="1"><pivotArea type="data" outline="0" collapsedLevelsAreSubtotals="1" fieldPosition="0"><references count="1">'
-            f'<reference field="4294967294" count="{len(pct_df)}" selected="0">' + "".join(f'<x v="{d}"/>' for d in pct_df)
-            + '</reference></references></pivotArea></pivotAreas>')
-    pivot_cf = (f'<conditionalFormats count="{len(chain)}">' + "".join(
-        f'<conditionalFormat scope="data" priority="{n}">{area}</conditionalFormat>' for n in range(1, len(chain) + 1))
-        + "</conditionalFormats>") if cols else ""
-    sheet_cf = f'<conditionalFormatting pivot="1" sqref="{sqref}">{rules}</conditionalFormatting>' if cols else ""
     files["xl/pivotTables/pivotTable1.xml"] = (
         f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotTableDefinition xmlns="{X}" name="BalbaaReport" cacheId="1" '
         f'applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" '
@@ -398,7 +352,7 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
         f'<pivotFields count="{len(pf)}">{"".join(pf)}</pivotFields>'
         f'<rowFields count="{line_f}">' + "".join(f'<field x="{j}"/>' for j in range(line_f)) + '</rowFields><rowItems count="1"><i t="grand"><x/></i></rowItems>'
         f'<colFields count="2"><field x="{line_f}"/><field x="-2"/></colFields><colItems count="1"><i/></colItems>'
-        f'<dataFields count="{len(dfs)}">{"".join(dfs)}</dataFields>{pivot_cf}'
+        f'<dataFields count="{len(dfs)}">{"".join(dfs)}</dataFields>'
         f'<pivotTableStyleInfo name="PivotStyleMedium2" showRowHeaders="1" showColHeaders="1" showRowStripes="0" '
         f'showColStripes="0" showLastColumn="1"/></pivotTableDefinition>').encode()
     files["xl/pivotTables/_rels/pivotTable1.xml.rels"] = (
@@ -459,11 +413,8 @@ def _pivot_parts(data: bytes, t, plan, names: list[str], out: list[list]) -> byt
         '<Relationship Id="rIdPivot1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" '
         'Target="/xl/pivotTables/pivotTable1.xml"/>' + ('<Relationship Id="rIdSlicers" Type="http://schemas.microsoft.com/office/2007/'
         'relationships/slicer" Target="/xl/slicers/slicer1.xml"/>' if slicer_fields else "") + '</Relationships>').encode()
-    sheet1 = text("xl/worksheets/sheet1.xml")
-    assert "<conditionalFormatting" not in sheet1
-    files["xl/worksheets/sheet1.xml"] = sheet1.replace("<pageMargins", sheet_cf + "<pageMargins", 1).encode()
     if slicer_fields:
-        files["xl/worksheets/sheet1.xml"] = files["xl/worksheets/sheet1.xml"].decode().replace(
+        files["xl/worksheets/sheet1.xml"] = text("xl/worksheets/sheet1.xml").replace(
         "</worksheet>", f'<extLst><ext uri="{{A8765BA9-456A-4dab-B4F3-ACF838C121DE}}" xmlns:x14="{X14}"><x14:slicerList>'
                         f'<x14:slicer xmlns:r="{R}" r:id="rIdSlicers"/></x14:slicerList></ext></extLst></worksheet>').encode()
     drawing = re.search(r'Target="/?(xl/drawings/drawing\d+\.xml)"', text(rels)).group(1)
@@ -493,15 +444,12 @@ def table_xlsx(t, now: dt.datetime) -> bytes:
     if plan:  # a PivotTable with slicers, the rows behind it on a second sheet
         ws.title = tx["report"]
         _head(ws, t, 8, t.title, now, tx["hint"])
-        for j in range(1, plan[0] + len(plan[1]) * len(plan[2]) + 1):
+        for j in range(1, 30):
             ws.column_dimensions[col_letter(j)].width = 20 if j <= plan[0] else 14
-        ws.freeze_panes = ws.cell(1, plan[0] + 1)  # sector, area and branch stay in view while scrolling across
-        wb.views[0].tabRatio = 250  # one visible tab: give the width to the horizontal scroll bar
         for r in range(7, PIVOT_ROW - 1):
             ws.row_dimensions[r].height = 18
         _page(ws, t, "")
-        data = wb.create_sheet(tx["data"])
-        names, out = _pivot_data(data, t, rows, plan)
+        names, out = _pivot_data(wb.create_sheet(tx["data"]), t, rows, plan)
         buf = io.BytesIO()
         wb.save(buf)
         return _pivot_parts(buf.getvalue(), t, plan, names, out)
