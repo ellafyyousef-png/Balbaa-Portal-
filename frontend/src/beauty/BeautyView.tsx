@@ -539,8 +539,7 @@ export default function BeautyView({ lang, setLang, user, onSignOut }: { lang: L
   );
 
   if (nav === OVERVIEW || nav === BRANCHES) return (
-    <ManagerView key={nav} lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} list={nav === BRANCHES}
-      onListClose={() => setNav(OVERVIEW)} frame={(main, overlay) => shell(main, <>{overlay}{ownToastEl}</>, ownToast)} />
+    <ManagerView key={nav} lang={lang} setLang={setLang} user={user} onSignOut={onSignOut} list={nav === BRANCHES} frame={(main, overlay) => shell(main, <>{overlay}{ownToastEl}</>, ownToast)} />
   );
   if (nav === SETTINGS) return shell(<UserSettings lang={lang} setLang={setLang} user={user} roleName={roleName} onSignOut={onSignOut} toast={ownToast} />, ownToastEl, ownToast);
   if (nav === REPORTS) return shell(<>

@@ -166,3 +166,34 @@ button.sv-worst:hover { background: #F6F5F9; }
 .sv-task .tx > span.dn { color: #8A8A96; text-decoration: line-through; font-weight: 400; }
 .sv-task small { font-size: 12px; color: #6E6E7A; }
 .sv-task .tg { padding: 2px 10px; border-radius: 99px; font-size: 11px; }
+
+/* ---------- branch ranking page (cards per line / four columns) */
+.rk-tools { gap: 14px; padding: 20px 24px; }
+.rk-key { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.rk-mark { display: inline-block; width: 2px; height: 12px; border-radius: 2px; background: #B64B43; }
+.rk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.rk { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: 20px; border: 1px solid transparent; background: #FFFFFF; text-align: start; cursor: pointer; }
+.rk.lead { border-color: #E9D3D0; background: linear-gradient(180deg, #FFF7F6, #FFFFFF); }
+.rk .hd { display: flex; align-items: center; gap: 10px; }
+.rk .no, .rk-mini .no { flex: none; display: grid; place-items: center; border-radius: 10px; background: #F3F2F6; color: #55555F; font-weight: 600; }
+.rk .no { width: 30px; height: 30px; font-size: 13px; }
+.rk.lead .no, .rk-mini.lead .no { background: #B64B43; color: #FFFFFF; }
+.rk .nm { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rk .nm b { font-size: 15px; font-weight: 500; }
+.rk .nm span, .rk .big small, .rk .ft { font-size: 12px; color: #6E6E7A; }
+.rk .big { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rk .big b { font-size: 28px; font-weight: 500; }
+.rk .ft { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rk .tr, .rk-mini .tr { position: relative; display: block; height: 6px; border-radius: 99px; background: #ECEBF1; }
+.rk .tr > span:first-child, .rk-mini .tr > span:first-child { display: block; height: 100%; border-radius: 99px; animation: fillIn 1.1s .25s cubic-bezier(.2,.8,.2,1) both; }
+.rk .tr .ex { position: absolute; top: -3px; width: 2px; height: 12px; background: #B64B43; border-radius: 2px; }
+.rk-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; align-items: start; }
+.rk-col { padding: 16px; gap: 8px; }
+.rk-col h3 { margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; font-weight: 500; }
+.rk-col h3 small { font-size: 12px; font-weight: 400; color: #6E6E7A; }
+.rk-mini { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 14px; background: #FAFAFC; text-align: start; cursor: pointer; }
+.rk-mini .no { width: 24px; height: 24px; border-radius: 8px; font-size: 12px; }
+.rk-mini .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.rk-mini .r1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rk-mini .r1 b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-mini .tr { height: 4px; }

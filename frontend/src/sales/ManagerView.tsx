@@ -1,6 +1,7 @@
 // Managers' sales screen (COO, owner, sector, area and branch managers). Layout, copy and logic ported from
 // the owner's design (AreaView.dc.html); numbers come from GET /sales/overview, already limited to the user's scope.
 import ReportsView from "../admin/ReportsView";
+import BranchRanking from "./BranchRanking";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { englishCopy } from "../translit";
 import { Period, usePeriodData } from "../usePeriodData";
@@ -35,10 +36,10 @@ const pill = (p: number | null) => (p === null ? { background: "#ECEBF1", color:
 type M = { sales: number; target: number; hasTarget: boolean; expected: number; pace: number; ach: number; rem: number; perDay: number; growth: number };
 
 // frame: set when the admin panel shows this screen inside its own sidebar (Overview and Branches nav items);
-// list opens the branch list at once, and onListClose tells the panel it was closed.
-export default function ManagerView({ lang, setLang, user, onSignOut, frame, list: startList = false, onListClose }:
+// list opens the Branches page (branch ranking) instead of the overview.
+export default function ManagerView({ lang, setLang, user, onSignOut, frame, list: startList = false }:
   { lang: Lang; setLang: (l: Lang) => void; user: Me; onSignOut: () => void;
-    frame?: (main: React.ReactNode, overlay: React.ReactNode) => React.ReactElement; list?: boolean; onListClose?: () => void }) {
+    frame?: (main: React.ReactNode, overlay: React.ReactNode) => React.ReactElement; list?: boolean }) {
   const t = salesText(lang);
   const ar = lang === "ar";
   const [period, setPeriod] = useState<Period>("month");
@@ -47,10 +48,10 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   const lineLater = useDeferredValue(lineSel);
   const [hover, setHover] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
-  const [page, setPage] = useState<"overview" | "reports" | "settings">("overview");
+  const [page, setPage] = useState<"overview" | "branches" | "reports" | "settings">(startList ? "branches" : "overview");
   const timer = useRef<number>();
   const [chip, setChip] = useState(-1); // -1 = whole scope; else index into the sector/area chips
-  const [drawer, setDrawer] = useState(startList);
+  const [drawer, setDrawer] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("pace");
@@ -80,7 +81,7 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   const [draft, setDraft] = useState("");
   const openList = () => { setDrawer(true); setPicked(null); };
   const openBranch = (id: string) => { setDrawer(true); setPicked(id); };
-  const closeAll = () => { setDrawer(false); setPicked(null); onListClose?.(); };
+  const closeAll = () => { setDrawer(false); setPicked(null); };
   useEffect(() => {
     if (!drawer) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeAll(); };
@@ -149,8 +150,8 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
           </div>
           <nav className="side-nav">
             {t.nav.map((label, i) => (
-              <button key={i} type="button" className="hz" aria-current={(i === 0 && page === "overview") || (i === 4 && page === "reports") ? "page" : undefined}
-                onClick={i === 0 ? () => setPage("overview") : i === 1 ? () => { setPage("overview"); openList(); } : i === 4 ? () => setPage("reports") : () => showToast(t.soonToast)}>
+              <button key={i} type="button" className="hz" aria-current={(i === 0 && page === "overview") || (i === 1 && page === "branches") || (i === 4 && page === "reports") ? "page" : undefined}
+                onClick={i === 0 ? () => setPage("overview") : i === 1 ? () => { closeAll(); setPage("branches"); } : i === 4 ? () => setPage("reports") : () => showToast(t.soonToast)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[i]} /></svg>
                 <span>{label}</span>{(i === 2 || i === 3) && <small>{t.soon}</small>}
               </button>
@@ -416,6 +417,9 @@ export default function ManagerView({ lang, setLang, user, onSignOut, frame, lis
   const medal = [{ background: "#FFF1D6", color: "#8A5300" }, { background: "#ECEBF1", color: "#3D3D46" }, { background: "#F7E7E5", color: "#8E3A33" }];
 
   const seg = (on: boolean) => "seg-btn" + (on ? " on" : "");
+
+  if (page === "branches") return shell(<BranchRanking lang={lang} rows={rows} lines={LINES} calc={calc} period={period} setPeriod={setPeriod}
+    expPct={P.elapsed / P.days * 100} scopeName={scopeName} onOpen={openBranch} />, drawerEl);
 
   return shell(<>
     <div className="row">
