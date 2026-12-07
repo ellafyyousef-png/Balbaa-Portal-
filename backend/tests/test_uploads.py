@@ -230,3 +230,26 @@ def test_sellers_upload(client, make_user, db):
     assert (res["created"], res["updated"]) == (0, 1)
     s = db.scalar(select(BeautySeller).where(BeautySeller.code == "5002"))
     assert (s.name, s.branch_id) == ("منى علي", 3)
+
+
+def test_sales_upload_keeps_customer_code_and_name(client, make_user, db):
+    from app.models import Customer
+    h = admin_headers(client, make_user)
+    header = SALES_HEADER + ["كود العميل"]
+    rows = [sale(inv="1") + ["C9"], sale(inv="2") + ["C9"], sale(inv="3") + [None]]
+    rows[0][17] = rows[1][17] = "next care"
+    rows[2][17] = None
+    body = upload(client, h, "sales", xlsx(rows, header)).json()
+    assert (body["customers"], body["walk_in_rows"]) == (1, 1)
+    assert [(c.code, c.name) for c in db.scalars(select(Customer))] == [("C9", "next care")]
+    ids = db.scalars(select(SalesLine.customer_id).order_by(SalesLine.invoice_no)).all()
+    assert ids[0] == ids[1] is not None and ids[2] is None
+    # A later file with a new name for the same code updates the name, no duplicate customer.
+    rows = [sale(day="2026/10/02", inv="4") + ["C9"]]
+    rows[0][17] = "NextCare Egypt"
+    upload(client, h, "sales", xlsx(rows, header))
+    assert [(c.code, c.name) for c in db.scalars(select(Customer))] == [("C9", "NextCare Egypt")]
+    res = client.get("/admin/uploads/customers", headers=h).json()["branches"]
+    assert res[0]["branch"] == "B1"
+    assert res[0]["customers"][0] | {"last_day": None} == {
+        "code": "C9", "name": "NextCare Egypt", "net": 135.0, "invoices": 3, "monthly": 135.0, "last_day": None}

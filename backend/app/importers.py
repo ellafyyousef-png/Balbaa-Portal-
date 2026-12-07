@@ -11,7 +11,7 @@ import pandas as pd
 from sqlalchemy import delete, func, insert, literal, select, update
 from sqlalchemy.orm import Session
 
-from app.models import (GLOBAL_ROLES, Area, BeautySeller, Branch, ReplacedSalesLine, Role, SalesImport, SalesLine, Sector, UnlistedSalesDay,
+from app.models import (GLOBAL_ROLES, Area, BeautySeller, Branch, Customer, ReplacedSalesLine, Role, SalesImport, SalesLine, Sector, UnlistedSalesDay,
                         Target, User, _SalesLineColumns)
 from app.normalize import clean_text, name_key, person_key
 from app.security import hash_password
@@ -332,6 +332,8 @@ SALES_COLS = {
 # Date and time come as one column "التاريخ + الوقت" or two columns "التاريخ" and "الوقت".
 DATETIME_COL, DATE_COL, TIME_COL = "التاريخ + الوقت", "التاريخ", "الوقت"
 RETURN_MARK = "مرتجعات"
+# Optional (older test files lack them). Empty code = walk-in customer.
+CUSTOMER_CODE_COL, CUSTOMER_NAME_COL = "كود العميل", "اسم العميل"
 
 
 def _dec(v) -> Decimal:
@@ -400,6 +402,9 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
     else:
         raise SheetError(f"Missing columns: {DATETIME_COL}")
     df = df.rename(columns=SALES_COLS)
+    for col in (CUSTOMER_CODE_COL, CUSTOMER_NAME_COL):
+        if col not in df.columns:
+            df[col] = None
 
     branches = {name_key(b.name): b.id for b in db.scalars(select(Branch))}
     lines, errors, unknown = [], [], {}
@@ -446,11 +451,15 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
                 "stock_packs": stock_packs,
                 "stock_parts": stock_parts,
                 "seller_name": clean_text(rec["seller_name"]),
+                "customer_code": (clean_text(rec[CUSTOMER_CODE_COL]) or "")[:50] or None,
+                "customer_name": (clean_text(rec[CUSTOMER_NAME_COL]) or "")[:255] or None,
             })
         except (ValueError, InvalidOperation, AttributeError) as exc:
             reason = str(exc) if isinstance(exc, ValueError) and str(exc) else "Bad value"
             errors.append({"row": i, "reason": reason})
 
+    customers = len({ln["customer_code"] for ln in lines} - {None})
+    walk_in = sum(1 for ln in lines if ln["customer_code"] is None)
     dates = [ln["sale_date"] for ln in lines]
     imp = SalesImport(
         file_name=file_name[:255], file_hash=file_hash, imported_by_id=user_id,
@@ -492,6 +501,10 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
         if unlisted_days:
             db.execute(insert(UnlistedSalesDay), [{"import_id": imp.id, "name": n, "sale_date": d, "rows": c, "net_amount": v}
                                                   for (n, d), (c, v) in unlisted_days.items()])
+        customer_ids = _save_customers(db, lines)
+        for ln in lines:
+            ln["customer_id"] = customer_ids.get(ln.pop("customer_code"))
+            ln.pop("customer_name")
         chunk = 5000
         for k in range(0, len(lines), chunk):
             db.execute(insert(SalesLine), [{**ln, "import_id": imp.id} for ln in lines[k:k + chunk]])
@@ -514,4 +527,25 @@ def import_sales(db: Session, content: bytes, file_name: str, user_id: int | Non
         "branches": len({b for b, _ in pairs}),
         "sellers": len({ln["seller_name"] for ln in lines if ln["seller_name"]}),
         "net_sales": str(sum((ln["net_amount"] for ln in lines), Decimal(0))),
+        "customers": customers,
+        "walk_in_rows": walk_in,
     }
+
+
+def _save_customers(db: Session, lines: list[dict]) -> dict[str, int]:
+    """Add new customer codes and refresh changed names (latest file wins). Returns code -> id."""
+    names: dict[str, str | None] = {}
+    for ln in lines:
+        if ln["customer_code"]:
+            names[ln["customer_code"]] = ln["customer_name"] or names.get(ln["customer_code"])
+    if not names:
+        return {}
+    known = {c.code: c for c in db.scalars(select(Customer).where(Customer.code.in_(names)))}
+    for code, name in names.items():
+        c = known.get(code)
+        if c is None:
+            db.add(Customer(code=code, name=name))
+        elif name and c.name != name:
+            c.name = name
+    db.flush()
+    return dict(db.execute(select(Customer.code, Customer.id).where(Customer.code.in_(names))).all())
